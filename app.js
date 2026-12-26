@@ -514,7 +514,8 @@
     }
   }
 
-  // Холст снега и метели: динамически перестраивает интенсивность, ветер и полосы вьюги под weatherStage
+  // Холст снега и метели: мягкая инерционная физика без резких смен направления,
+  // с индивидуальной траекторией у каждой снежинки и нормировкой под 60/120 Гц экраны
   function initSnowCanvas() {
     const canvas = document.getElementById('snow-canvas');
     if (!canvas) return;
@@ -530,66 +531,118 @@
     resize();
     window.addEventListener('resize', resize);
 
-    const MAX_FLAKES = reducedMotion ? 60 : 340;
-    const flakes = Array.from({ length: MAX_FLAKES }, () => ({
-      x: Math.random() * (w || 400),
-      y: Math.random() * (h || 700),
-      seed: Math.random(),
-      sizeBase: Math.random() * 1.8 + 0.6,
-      speedMul: Math.random() * 0.65 + 0.65,
-      alpha: Math.random() * 0.42 + 0.16
-    }));
+    const MAX_FLAKES = reducedMotion ? 55 : 320;
+    const flakes = Array.from({ length: MAX_FLAKES }, (_, i) => {
+      const depth = 0.35 + Math.random() * 0.65; // параллакс глубины
+      return {
+        x: Math.random() * (w || 400),
+        y: Math.random() * (h || 700),
+        depth,
+        r: (0.65 + Math.random() * 1.35) * (0.55 + depth * 0.55),
+        phaseA: Math.random() * Math.PI * 2,
+        freqA: 0.4 + Math.random() * 0.7,
+        phaseB: Math.random() * Math.PI * 2,
+        freqB: 0.22 + Math.random() * 0.45,
+        personalDrift: (Math.random() - 0.5) * 0.5,
+        vx: 0,
+        vy: 0.45 * depth,
+        alpha: (0.15 + Math.random() * 0.38) * (0.5 + depth * 0.5),
+        vis: i < 28 ? 1 : 0
+      };
+    });
 
-    let tick = 0;
-    function draw() {
+    let smoothT = (weatherStage - 1) / 13;
+    let smoothWind = smoothT * 1.8;
+    let windPhase1 = Math.random() * Math.PI * 2;
+    let windPhase2 = Math.random() * Math.PI * 2;
+    let lastTime = performance.now();
+
+    function draw(now = performance.now()) {
+      const dt = Math.min(0.05, Math.max(0.004, (now - lastTime) / 1000));
+      lastTime = now;
+      const step60 = dt * 60;
+
       ctx.clearRect(0, 0, w, h);
-      tick += 0.016;
 
-      const t = (weatherStage - 1) / 13; // 0..1
-      const activeCount = Math.round(22 + t * (MAX_FLAKES - 22));
-      const baseVy = 0.35 + t * 3.5;
-      // Ветер: от почти нуля в День 1 до мощных штормовых порывов в метель (Дни 10-14)
-      const gust = Math.sin(tick * (0.9 + t * 1.8)) * (0.15 + t * 2.1);
-      const baseVx = t * 3.2 + gust;
-      const isBlizzard = t >= 0.55 && !reducedMotion;
+      // Плавно догоняем целевую стадию погоды (~1.5 сек без скачков)
+      const targetT = (weatherStage - 1) / 13;
+      smoothT += (targetT - smoothT) * (1 - Math.exp(-dt * 2.0));
 
-      for (let i = 0; i < activeCount; i++) {
+      // Медленное природное «дыхание» ветра с периодом 25–45 секунд (без резких маятников)
+      windPhase1 += dt * 0.22;
+      windPhase2 += dt * 0.13;
+      const slowBreeze = Math.sin(windPhase1) * 0.55 + Math.cos(windPhase2) * 0.45;
+      const targetWind = smoothT * 1.85 + slowBreeze * (0.08 + smoothT * 0.65);
+      smoothWind += (targetWind - smoothWind) * (1 - Math.exp(-dt * 1.4));
+
+      const activeCount = Math.round(26 + smoothT * (MAX_FLAKES - 26));
+      const flakeInertia = 1 - Math.exp(-dt * 2.8);
+      const fadeStep = dt * 1.6;
+
+      for (let i = 0; i < MAX_FLAKES; i++) {
         const f = flakes[i];
-        const r = f.sizeBase * (0.85 + t * 0.55);
-        const vy = baseVy * f.speedMul;
-        const vx = baseVx * f.speedMul + Math.sin(tick * 2 + f.seed * 10) * 0.25;
 
-        if (isBlizzard && f.seed > 0.35) {
-          // Диагональные снежные росчерки настоящей метели
-          ctx.strokeStyle = `rgba(240, 242, 248, ${Math.min(0.75, f.alpha + t * 0.18)})`;
-          ctx.lineWidth = r * 0.9;
+        // Мягкое появление и исчезновение снежинок при смене плотности
+        if (i < activeCount) {
+          if (f.vis < 1) f.vis = Math.min(1, f.vis + fadeStep);
+        } else if (f.vis > 0) {
+          f.vis = Math.max(0, f.vis - fadeStep);
+        }
+        if (f.vis <= 0.005) continue;
+
+        if (!reducedMotion) {
+          f.phaseA += dt * f.freqA;
+          f.phaseB += dt * f.freqB;
+
+          // Непроизвольное индивидуальное покачивание каждой снежинки
+          const sway = Math.sin(f.phaseA) * 0.26 + Math.cos(f.phaseB) * 0.17;
+          const desiredVy = (0.42 + smoothT * 2.35) * (0.52 + f.depth * 0.68);
+          const desiredVx =
+            (smoothWind + f.personalDrift * (0.45 + smoothT * 0.75)) *
+              (0.48 + f.depth * 0.72) +
+            sway;
+
+          // Инерция скорости — снежинка никогда не ломает траекторию резко
+          f.vx += (desiredVx - f.vx) * flakeInertia;
+          f.vy += (desiredVy - f.vy) * flakeInertia;
+
+          f.x += f.vx * step60;
+          f.y += f.vy * step60;
+
+          if (f.y > h + 14) {
+            f.y = -12;
+            f.x = Math.random() * (w + 80) - 40;
+          }
+          if (f.x > w + 20) f.x = -16;
+          if (f.x < -20) f.x = w + 16;
+        }
+
+        const finalAlpha = Math.min(0.82, (f.alpha + smoothT * 0.12) * f.vis);
+        const speed = Math.hypot(f.vx, f.vy);
+        // Непрерывное удлинение следа при сильной метели (без резкого переключения точек в палки)
+        const stretch = Math.max(0, (speed - 1.65) * 1.4);
+
+        if (stretch > 0.2 && !reducedMotion) {
+          const dx = (f.vx / speed) * stretch * f.r;
+          const dy = (f.vy / speed) * stretch * f.r;
+          ctx.strokeStyle = `rgba(242, 243, 248, ${finalAlpha})`;
+          ctx.lineWidth = f.r * 1.85;
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(f.x, f.y);
-          ctx.lineTo(f.x - vx * 2.4, f.y - vy * 2.0);
+          ctx.lineTo(f.x - dx, f.y - dy);
           ctx.stroke();
         } else {
-          ctx.fillStyle = `rgba(242, 243, 247, ${Math.min(0.8, f.alpha + t * 0.15)})`;
+          ctx.fillStyle = `rgba(242, 243, 248, ${finalAlpha})`;
           ctx.beginPath();
-          ctx.arc(f.x, f.y, r, 0, Math.PI * 2);
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
           ctx.fill();
-        }
-
-        if (!reducedMotion) {
-          f.y += vy;
-          f.x += vx;
-          if (f.y > h + 12) {
-            f.y = -10;
-            f.x = Math.random() * w;
-          }
-          if (f.x > w + 16) f.x = -12;
-          if (f.x < -16) f.x = w + 12;
         }
       }
 
       if (!reducedMotion) requestAnimationFrame(draw);
     }
-    draw();
+    requestAnimationFrame(draw);
   }
 
   // 3 варианта SVG снежных шапок, свисающих сверху блоков календаря
