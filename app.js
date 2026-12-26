@@ -37,131 +37,146 @@
   }
 
   // ==========================================================================
-  // Ежедневный аудиоплеер (играет трек текущего дня: 28 дек -> своя песня, 29 дек -> новая)
+  // Аудио-директор:
+  // 1) В главном меню играет menuTrackSrc ("Музло/фоновая песня.mp3")
+  // 2) При входе в карточку дня играет песня этой карточки (day.trackSrc, напр. "Музло/28 декабря.mp3")
+  // 3) Во время просмотра любого видео ВСЕ песни ставятся на паузу
   // ==========================================================================
   const DailyMusic = (() => {
-    const audio = new Audio();
-    audio.loop = true;
-    audio.preload = 'auto';
-    audio.volume = 0.55;
-
-    let currentSrc = '';
-    let userMuted = false;
-    let videoIsPlaying = false;
-    let startedOnce = false;
-
-    function getTrackForToday() {
-      const todayISO = getLocalISODate();
-      // Ищем точное совпадение с сегодняшней датой
-      const exact = CONFIG.days.find((d) => d.unlockDate === todayISO && d.trackSrc);
-      if (exact) return exact.trackSrc;
-
-      // Если сегодня ещё до старта (26-27 декабря) — берём песню первого дня (28 декабря)
-      const firstDay = CONFIG.days[0];
-      if (firstDay && todayISO <= firstDay.unlockDate && firstDay.trackSrc) {
-        return firstDay.trackSrc;
-      }
-
-      // Иначе берём последний наступивший день, у которого задан свой трек
-      const pastWithTrack = [...CONFIG.days]
-        .filter((d) => d.unlockDate <= todayISO && d.trackSrc)
-        .pop();
-      return pastWithTrack?.trackSrc || firstDay?.trackSrc || '';
+    const menuAudio = new Audio();
+    menuAudio.loop = true;
+    menuAudio.preload = 'auto';
+    menuAudio.volume = 0.5;
+    if (CONFIG.menuTrackSrc) {
+      menuAudio.src = encodeURI(CONFIG.menuTrackSrc);
     }
+
+    const cardAudio = new Audio();
+    cardAudio.loop = true;
+    cardAudio.preload = 'auto';
+    cardAudio.volume = 0.55;
+
+    let cardSrc = '';
+    let userMuted = false;
+    let inCardModal = false;
+    let activeCardHasTrack = false;
+    let videoIsPlaying = false;
+    let unlockedOnce = false;
 
     function syncButtonUI() {
       const btn = document.getElementById('sound-toggle');
       const lbl = document.getElementById('sound-label');
-      const isPlaying = !audio.paused && !userMuted;
-      btn?.setAttribute('aria-pressed', String(isPlaying));
-      if (lbl) lbl.textContent = isPlaying ? '♫ музло: вкл' : '♫ музло: выкл';
+      const anyPlaying = (!menuAudio.paused || !cardAudio.paused) && !userMuted;
+      btn?.setAttribute('aria-pressed', String(!userMuted && (anyPlaying || videoIsPlaying)));
+      if (lbl) lbl.textContent = userMuted ? '♫ музло: выкл' : '♫ музло: вкл';
     }
 
-    function loadTrack(rawPath) {
-      if (!rawPath) return;
-      const encoded = encodeURI(rawPath);
-      if (currentSrc === encoded) return;
-      currentSrc = encoded;
-      audio.src = encoded;
+    function safePause(aud) {
+      if (!aud.paused) aud.pause();
     }
 
-    function tryPlay() {
-      if (userMuted || videoIsPlaying || !currentSrc) return;
-      const p = audio.play();
-      if (p && typeof p.then === 'function') {
-        p.then(() => {
-          if (videoIsPlaying || userMuted) {
-            audio.pause();
-            return;
-          }
-          startedOnce = true;
-          syncButtonUI();
-        }).catch(() => {
-          syncButtonUI();
-        });
+    function reconcile() {
+      // Если звук выключен кнопкой ИЛИ сейчас играет видео — паузим ВСЮ музыку
+      if (userMuted || videoIsPlaying) {
+        safePause(menuAudio);
+        safePause(cardAudio);
+        syncButtonUI();
+        return;
       }
+
+      // Если открыта карточка со своей песней — паузим фон меню и включаем песню карточки
+      if (inCardModal && activeCardHasTrack && cardSrc) {
+        safePause(menuAudio);
+        const p = cardAudio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (userMuted || videoIsPlaying || !inCardModal || !activeCardHasTrack) {
+              safePause(cardAudio);
+              return;
+            }
+            unlockedOnce = true;
+            syncButtonUI();
+          }).catch(() => syncButtonUI());
+        }
+        return;
+      }
+
+      // Иначе (мы в главном меню, либо у тестовой карточки пока нет своей песни) — играет фоновая песня меню
+      safePause(cardAudio);
+      if (CONFIG.menuTrackSrc) {
+        const p = menuAudio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (userMuted || videoIsPlaying || (inCardModal && activeCardHasTrack)) {
+              safePause(menuAudio);
+              return;
+            }
+            unlockedOnce = true;
+            syncButtonUI();
+          }).catch(() => syncButtonUI());
+        }
+      }
+      syncButtonUI();
     }
 
     function init() {
-      loadTrack(getTrackForToday());
-      audio.addEventListener('play', syncButtonUI);
-      audio.addEventListener('pause', syncButtonUI);
+      menuAudio.addEventListener('play', syncButtonUI);
+      menuAudio.addEventListener('pause', syncButtonUI);
+      cardAudio.addEventListener('play', syncButtonUI);
+      cardAudio.addEventListener('pause', syncButtonUI);
 
-      // Пробуем запустить сразу (в части клиентов Telegram работает сразу)
-      tryPlay();
+      reconcile();
 
-      // Если браузер требует первого касания экрана — запускаем при первом тапе
       const unlockOnGesture = (e) => {
-        if (startedOnce || userMuted) return;
+        if (unlockedOnce || userMuted) return;
         if (e.target?.closest?.('#sound-toggle')) return;
-        tryPlay();
+        reconcile();
       };
       document.addEventListener('pointerdown', unlockOnGesture, { passive: true });
     }
 
-    function switchForDayIfAvailable(day) {
-      // В режиме теста (или при открытии дня со своим треком) переключаем на песню этого дня
+    function enterCard(day) {
+      inCardModal = true;
+      videoIsPlaying = false;
       if (day?.trackSrc) {
         const encoded = encodeURI(day.trackSrc);
-        if (currentSrc !== encoded) {
-          loadTrack(day.trackSrc);
+        if (cardSrc !== encoded) {
+          cardSrc = encoded;
+          cardAudio.src = encoded;
+        } else {
+          cardAudio.currentTime = 0;
         }
-        tryPlay();
+        activeCardHasTrack = true;
       } else {
-        // Возвращаем трек сегодняшнего дня, если у карточки нет отдельного
-        const todayTrack = getTrackForToday();
-        if (todayTrack && currentSrc !== encodeURI(todayTrack)) {
-          loadTrack(todayTrack);
-        }
+        activeCardHasTrack = false;
       }
+      reconcile();
+    }
+
+    function exitCard() {
+      inCardModal = false;
+      activeCardHasTrack = false;
+      videoIsPlaying = false;
+      safePause(cardAudio);
+      try {
+        cardAudio.currentTime = 0;
+      } catch (_) {}
+      reconcile();
     }
 
     function setVideoPlaying(active) {
       videoIsPlaying = active;
-      if (active) {
-        if (!audio.paused) audio.pause();
-      } else if (!userMuted) {
-        tryPlay();
-      }
+      reconcile();
     }
 
     function toggle() {
-      if (!currentSrc) loadTrack(getTrackForToday());
-      if (audio.paused || userMuted) {
-        userMuted = false;
-        startedOnce = true;
-        if (!videoIsPlaying) {
-          audio.play().catch(() => {});
-        }
-      } else {
-        userMuted = true;
-        audio.pause();
-      }
-      syncButtonUI();
+      userMuted = !userMuted;
+      unlockedOnce = true;
+      reconcile();
       return !userMuted;
     }
 
-    return { init, toggle, switchForDayIfAvailable, setVideoPlaying };
+    return { init, toggle, enterCard, exitCard, setVideoPlaying };
   })();
 
   let openedIds = new Set();
@@ -420,6 +435,7 @@
       activeCleanup();
       activeCleanup = null;
     }
+    DailyMusic.exitCard();
     tg?.BackButton?.hide?.();
   });
 
@@ -591,7 +607,7 @@
     taglineEl.textContent = day.tagline || '';
     taglineEl.hidden = !day.tagline;
 
-    DailyMusic.switchForDayIfAvailable(day);
+    DailyMusic.enterCard(day);
 
     const body = document.getElementById('dialog-body');
     body.innerHTML = '';
