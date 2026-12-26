@@ -18,13 +18,13 @@
   <!-- Telegram Mini App SDK -->
   <script id="tg-sdk" src="https://telegram.org/js/telegram-web-app.js" async></script>
 
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
-  <!-- Морозная дымка по краям (усиливается к метели) -->
+  <!-- Морозная дымка по краям -->
   <div id="weather-frost" class="weather-frost" aria-hidden="true"></div>
 
-  <div class="app-shell">
+  <div class="app-shell" id="app-shell">
     <!-- Панель автора для теста (скроется при previewToolbar: false в content.js) -->
     <aside id="author-toolbar" class="author-toolbar" aria-label="Панель теста">
       <div class="author-toolbar__row">
@@ -37,7 +37,7 @@
       </div>
       <div class="author-toolbar__row author-toolbar__row--weather">
         <label for="weather-slider" class="author-toolbar__weather-lbl" id="weather-test-label">
-          Тест погоды: День 1 / 14
+          Д1/14 · 2с
         </label>
         <input
           type="range"
@@ -54,33 +54,49 @@
       <div class="header__top">
         <div class="header__meta">
           <span class="header__dates" id="hero-edition">28.12 — 10.01</span>
-          <span class="header__progress" id="progress-counter">0 / 14</span>
+          <div class="snow-host" data-snow-host="progress">
+            <span class="header__progress" id="progress-counter">0 / 14</span>
+          </div>
         </div>
 
-        <!-- Кнопка звука + ползунок громкости -->
-        <div class="audio-bar">
-          <button type="button" id="sound-toggle" class="sound-btn" aria-pressed="false" aria-label="Включить или выключить музыку">
-            <span id="sound-label">♫</span>
-          </button>
-          <input
-            type="range"
-            id="volume-slider"
-            class="mini-slider audio-bar__slider"
-            min="0"
-            max="100"
-            value="25"
-            aria-label="Громкость музыки"
-          >
+        <!-- Кнопка звука + ползунок громкости (тоже покрывается снегом) -->
+        <div class="snow-host" data-snow-host="audio">
+          <div class="audio-bar">
+            <button type="button" id="sound-toggle" class="sound-btn" aria-pressed="false" aria-label="Включить или выключить музыку">
+              <span id="sound-label">♫</span>
+            </button>
+            <input
+              type="range"
+              id="volume-slider"
+              class="mini-slider audio-bar__slider"
+              min="0"
+              max="100"
+              value="25"
+              aria-label="Громкость музыки"
+            >
+          </div>
         </div>
       </div>
 
       <!-- Кликабельный заголовок с окном про погоду и тонус -->
-      <button type="button" id="hero-title-btn" class="header__title-btn" aria-haspopup="dialog">
-        <span id="hero-title">Макмафин епте погружаемся</span>
-        <span class="header__title-hint" aria-hidden="true">❄ жми</span>
-      </button>
+      <div class="snow-host snow-host--inline" data-snow-host="title">
+        <button type="button" id="hero-title-btn" class="header__title-btn" aria-haspopup="dialog">
+          <span id="hero-title">Макмафин епте погружаемся</span>
+          <span class="header__title-hint" aria-hidden="true">❄ жми</span>
+        </button>
+      </div>
 
       <p class="header__sub" id="hero-subtitle">Всего будет 14 дней всякого что пришло в голаву.</p>
+
+      <!-- Кнопка стряхивания снега -->
+      <div class="shake-bar">
+        <div class="snow-host snow-host--inline" data-snow-host="shake">
+          <button type="button" id="shake-snow-btn" class="shake-snow-btn">
+            <span class="shake-snow-btn__fill" id="shake-snow-fill" aria-hidden="true"></span>
+            <span class="shake-snow-btn__text" id="shake-snow-text">❄ Стряхнуть снег</span>
+          </button>
+        </div>
+      </div>
     </header>
 
     <!-- Мозаичная бенто-сетка 4x5 -->
@@ -96,17 +112,11 @@
     </main>
   </div>
 
-  <!-- Холст снега и метели поверх фона и блоков -->
+  <!-- Холст снега, метели и разлетающихся хлопьев при стряхивании -->
   <canvas id="snow-canvas" aria-hidden="true"></canvas>
 
-  <!-- Нарастающие сугробы внизу экрана -->
-  <div id="snowdrifts" class="snowdrifts" aria-hidden="true">
-    <svg class="snowdrifts__svg" viewBox="0 0 440 90" preserveAspectRatio="none">
-      <path class="snowdrifts__back" d="M0,90 L0,46 Q75,20 155,44 T320,34 T440,48 L440,90 Z"/>
-      <path class="snowdrifts__mid" d="M0,90 L0,56 Q95,30 200,54 T385,40 L440,52 L440,90 Z"/>
-      <path class="snowdrifts__front" d="M0,90 L0,64 Q65,44 145,62 T305,50 T440,62 L440,90 Z"/>
-    </svg>
-  </div>
+  <!-- Нарастающие сугробы внизу экрана (динамический SVG) -->
+  <div id="snowdrifts" class="snowdrifts" aria-hidden="true"></div>
 
   <!-- Окно по клику на заголовок «Макмафин епте погружаемся» -->
   <dialog id="lore-dialog" class="day-dialog lore-dialog" closedby="any" aria-labelledby="lore-dialog-title">
@@ -165,7 +175,7 @@
 
   <div id="noir-toast" class="noir-toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="content.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="content.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

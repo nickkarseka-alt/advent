@@ -38,7 +38,7 @@
         return;
       }
       if (navigator.vibrate) {
-        navigator.vibrate(kind === 'error' ? [25, 35, 25] : 12);
+        navigator.vibrate(kind === 'error' ? [25, 35, 25] : kind === 'heavy' ? [35, 25, 20] : 12);
       }
     } catch (_) {}
   }
@@ -50,12 +50,115 @@
     return `${y}-${m}-${d}`;
   }
 
+  // Детерминированный генератор случайных чисел (чтобы у каждого блока и каждого дня был свой уникальный снег)
+  function createRng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
   // ==========================================================================
-  // Аудио-директор:
-  // - 3 части фоновой музыки меню по третям календаря (Дни 1-5, 6-10, 11-14)
-  // - Плавное затухание фона и кроссфейд при входе в карточку
-  // - Плавное нарастание фоновой музыки при выходе из карточки в меню
-  // - Пауза с быстрым затуханием при просмотре видео
+  // Процедурные SVG-генераторы снега (каждый блок, кнопка, сугроб и день — разные!)
+  // ==========================================================================
+  function buildTopSnowSVG(seed) {
+    const rnd = createRng(seed);
+    const segments = 4 + Math.floor(rnd() * 4); // 4..7 неровных волн
+    const skew = (rnd() - 0.5) * 9; // ветер наметает больше либо слева, либо справа
+    const baseThick = 8 + rnd() * 6;
+    const step = 120 / segments;
+
+    const pts = [];
+    for (let i = 0; i <= segments; i++) {
+      const x = i * step;
+      const bias = ((i / segments) - 0.5) * skew;
+      // Случайный свисающий язычок снега
+      const drip = rnd() < 0.28 ? 5 + rnd() * 7 : 0;
+      const y = Math.min(27, Math.max(4, baseThick + bias + (rnd() - 0.45) * 8 + drip));
+      pts.push({ x, y });
+    }
+
+    let d = `M0,4 Q4,0 14,0.8 L106,0.8 Q116,0 120,4 L120,${pts[pts.length - 1].y.toFixed(1)}`;
+    for (let i = pts.length - 1; i > 0; i--) {
+      const curr = pts[i];
+      const prev = pts[i - 1];
+      const midX = ((curr.x + prev.x) / 2).toFixed(1);
+      const midY = ((curr.y + prev.y) / 2).toFixed(1);
+      d += ` Q${curr.x.toFixed(1)},${curr.y.toFixed(1)} ${midX},${midY}`;
+    }
+    d += ` L0,${pts[0].y.toFixed(1)} Z`;
+
+    const shade = ['#eceef4', '#e5e7ef', '#f1f2f7'][Math.floor(rnd() * 3)];
+    return `<svg viewBox="0 0 120 28" preserveAspectRatio="none"><path d="${d}" fill="${shade}"/></svg>`;
+  }
+
+  function buildCornerDriftSVG(seed) {
+    const rnd = createRng(seed);
+    const mode = rnd();
+    let d = '';
+    if (mode < 0.38) {
+      // Намело в левый нижний угол
+      const hL = (12 + rnd() * 11).toFixed(1);
+      const wL = (52 + rnd() * 44).toFixed(1);
+      const hR = (2 + rnd() * 5).toFixed(1);
+      d = `M0,24 L0,${(24 - hL).toFixed(1)} Q${(wL * 0.45).toFixed(1)},21 ${wL},23 Q98,23.5 120,${(24 - hR).toFixed(1)} L120,24 Z`;
+    } else if (mode < 0.76) {
+      // Намело в правый нижний угол
+      const hR = (12 + rnd() * 11).toFixed(1);
+      const startX = (22 + rnd() * 42).toFixed(1);
+      const hL = (2 + rnd() * 5).toFixed(1);
+      d = `M0,24 L0,${(24 - hL).toFixed(1)} Q24,23.5 ${startX},23 Q${(Number(startX) + 34).toFixed(1)},20 120,${(24 - hR).toFixed(1)} L120,24 Z`;
+    } else {
+      // Двойной сугробик по обоим нижним углам
+      const hL = (9 + rnd() * 10).toFixed(1);
+      const hR = (9 + rnd() * 10).toFixed(1);
+      const midY = (19 + rnd() * 4).toFixed(1);
+      d = `M0,24 L0,${(24 - hL).toFixed(1)} Q30,22 60,${midY} Q90,22 120,${(24 - hR).toFixed(1)} L120,24 Z`;
+    }
+    return `<svg viewBox="0 0 120 24" preserveAspectRatio="none"><path d="${d}" fill="rgba(235, 237, 245, 0.88)"/></svg>`;
+  }
+
+  function buildSurfaceFlecksSVG(seed, tone) {
+    const rnd = createRng(seed);
+    const count = 4 + Math.floor(rnd() * 6); // 4..9 налипших снежных хлопьев в разных местах плитки
+    const fill = tone === 'white' ? 'rgba(180, 185, 200, 0.55)' : 'rgba(242, 244, 250, 0.78)';
+    let circles = '';
+    for (let i = 0; i < count; i++) {
+      const cx = (10 + rnd() * 80).toFixed(1);
+      const cy = (16 + rnd() * 68).toFixed(1);
+      const rx = (1.1 + rnd() * 2.2).toFixed(1);
+      const ry = (0.9 + rnd() * 1.6).toFixed(1);
+      const rot = Math.floor(rnd() * 90);
+      circles += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" transform="rotate(${rot} ${cx} ${cy})" fill="${fill}"/>`;
+    }
+    return `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${circles}</svg>`;
+  }
+
+  function buildBottomDriftsSVG(seed) {
+    const rnd = createRng(seed);
+    const p1 = (30 + rnd() * 22).toFixed(0);
+    const p2 = (22 + rnd() * 24).toFixed(0);
+    const p3 = (34 + rnd() * 20).toFixed(0);
+    const m1 = (42 + rnd() * 18).toFixed(0);
+    const m2 = (34 + rnd() * 20).toFixed(0);
+    const f1 = (54 + rnd() * 14).toFixed(0);
+    const f2 = (48 + rnd() * 16).toFixed(0);
+
+    return `
+      <svg viewBox="0 0 440 90" preserveAspectRatio="none">
+        <path fill="rgba(188, 192, 204, 0.34)" d="M0,90 L0,${p1} Q85,${p2} 175,44 T335,${p3} T440,46 L440,90 Z"/>
+        <path fill="rgba(218, 221, 230, 0.68)" d="M0,90 L0,${m1} Q110,${m2} 215,53 T390,42 L440,54 L440,90 Z"/>
+        <path fill="#e8e9ef" d="M0,90 L0,64 Q75,${f1} 165,62 T325,${f2} T440,60 L440,90 Z"/>
+      </svg>
+    `;
+  }
+
+  // ==========================================================================
+  // Аудио-директор (3 части фона + плавные кроссфейды + пауза под видео)
   // ==========================================================================
   const DailyMusic = (() => {
     let savedVol = 0.25;
@@ -129,7 +232,6 @@
     let unlockedOnce = false;
     let fadeTimer = null;
 
-    // Мягкая кривая громкости, чтобы нарастание звучало естественно для уха
     function easeVolume(x) {
       const clamped = Math.min(1, Math.max(0, x));
       return clamped * clamped * (3 - 2 * clamped);
@@ -226,7 +328,6 @@
       ensureFadeLoop();
     }
 
-    // Выбор части фоновой музыки меню по третям календаря (1..5, 6..10, 11..14)
     function resolveMenuTrackForStage(stage) {
       const tracks = CONFIG.menuTracks || {};
       const p1 = tracks.part1 || CONFIG.menuTrackSrc || '';
@@ -257,7 +358,6 @@
       }
     }
 
-    // Если файлы 2-й или 3-й части ещё не закинуты в папку Музло/ — мягкий откат на предыдущую часть
     menuCh.audio.addEventListener('error', () => {
       if (menuCh.src) {
         failedMenuUrls.add(menuCh.src);
@@ -393,7 +493,6 @@
       } else {
         activeCardHasTrack = false;
       }
-      // Мягкое затихание фона (650мс) и плавный вход песни карточки (900мс)
       reconcile({ menuFadeOutMs: 650, cardFadeInMs: 900 });
     }
 
@@ -401,7 +500,6 @@
       inCardModal = false;
       activeCardHasTrack = false;
       videoIsPlaying = false;
-      // Постепенное возвращение фоновой музыки меню за 1.6 секунды
       reconcile({ cardFadeOutMs: 500, menuFadeInMs: 1600 });
     }
 
@@ -429,7 +527,7 @@
   })();
 
   // ==========================================================================
-  // Система усугубления погоды по дням (День 1 -> День 14: от снежка до бурана и сугробов)
+  // Система погоды, накопления снега (+2 сек на каждый день!) и стряхивания
   // ==========================================================================
   const WEATHER_TITLES = [
     'День 1 · Беззаботный снежок',
@@ -458,35 +556,164 @@
   }
 
   let weatherStage = computeAutoWeatherStage();
+  let shakeGeneration = 1; // увеличивается при каждом стряхивании, чтобы новый снег ложился по-новому!
+  let accumProgress = 0;   // 0..1 — прогресс наметания снега за текущий цикл
+  const shakeBursts = [];  // разлетающиеся комья снега при нажатии «Стряхнуть снег»
 
-  function applyWeatherStage(stage) {
-    weatherStage = Math.min(14, Math.max(1, Number(stage) || 1));
-    // t от 0.0 (День 1) до 1.0 (День 14)
-    const t = (weatherStage - 1) / 13;
+  // Длительность полного наметания: День 1 = 2 сек, День 2 = 4 сек ... День 14 = 28 сек (+2 сек с каждым днём!)
+  function getFillDurationSec(stage) {
+    return stage * 2;
+  }
 
-    // 1. Снежные шапки на блоках: в дни 1-2 чисто, с 3-го дня начинают расти до густых навесов
-    const capScale = weatherStage <= 2 ? 0 : Math.min(1.25, ((weatherStage - 2) / 12) * 1.25);
+  // Максимальная высота сугробов и шапок в этот день (растёт от Дня 1 к Дню 14)
+  function getDayMaxSnow(stage) {
+    return 0.22 + ((stage - 1) / 13) * 1.03; // от 0.22 в День 1 до 1.25 в День 14
+  }
 
-    // 2. Сугробы снизу экрана: растут с 3-го дня от 0px до 76px
-    const driftPx = weatherStage <= 2 ? 0 : Math.round(((weatherStage - 2) / 12) * 76);
+  // Индивидуальные параметры накопления для каждого блока (чтобы набирался везде по-разному)
+  let tileSnowProfiles = [];
 
-    // 3. Морозная дымка по краям: появляется с 5-го дня
-    const frost = weatherStage <= 4 ? 0 : Math.min(0.95, ((weatherStage - 4) / 10) * 0.95);
+  function rebuildProceduralSnowDOM() {
+    // 1. Обновляем снег на элементах шапки и кнопке стряхивания
+    const hosts = document.querySelectorAll('[data-snow-host]');
+    hosts.forEach((host, idx) => {
+      let cap = host.querySelector('.ui-snowcap');
+      if (!cap) {
+        cap = document.createElement('div');
+        cap.className = 'ui-snowcap';
+        cap.setAttribute('aria-hidden', 'true');
+        host.appendChild(cap);
+      }
+      const seed = (idx + 1) * 4099 + weatherStage * 131 + shakeGeneration * 937;
+      const rnd = createRng(seed);
+      host.style.setProperty('--local-snow-mul', (0.65 + rnd() * 0.45).toFixed(2));
+      cap.innerHTML = buildTopSnowSVG(seed);
+    });
 
+    // 2. Обновляем сугробы внизу экрана
+    const driftsEl = document.getElementById('snowdrifts');
+    if (driftsEl) {
+      driftsEl.innerHTML = buildBottomDriftsSVG(weatherStage * 577 + shakeGeneration * 2027);
+    }
+
+    // 3. Обновляем индивидуальный снег на всех 14 плитках календаря
+    tileSnowProfiles = [];
+    const tiles = document.querySelectorAll('.bento-tile');
+    tiles.forEach((tile) => {
+      const id = Number(tile.dataset.dayId) || 1;
+      const tone = tile.dataset.tone || 'black';
+      const baseSeed = id * 1777 + weatherStage * 251 + shakeGeneration * 6151;
+      const rnd = createRng(baseSeed);
+
+      const capEl = tile.querySelector('.bento-tile__snowcap');
+      const cornerEl = tile.querySelector('.bento-tile__snowcorner');
+      const flecksEl = tile.querySelector('.bento-tile__flecks');
+
+      if (capEl) capEl.innerHTML = buildTopSnowSVG(baseSeed + 11);
+      if (cornerEl) cornerEl.innerHTML = buildCornerDriftSVG(baseSeed + 29);
+      if (flecksEl) flecksEl.innerHTML = buildSurfaceFlecksSVG(baseSeed + 47, tone);
+
+      const capMul = 0.72 + rnd() * 0.56;
+      const cornerMul = 0.55 + rnd() * 0.75;
+      const delay = rnd() * 0.24; // одни блоки заметает чуть раньше, другие чуть позже!
+      const speedCurve = 0.75 + rnd() * 0.55;
+
+      tile.style.setProperty('--cap-mul', capMul.toFixed(2));
+      tile.style.setProperty('--corner-mul', cornerMul.toFixed(2));
+
+      tileSnowProfiles.push({ tile, delay, speedCurve });
+    });
+
+    syncSnowAccumulationCSS();
+  }
+
+  function syncSnowAccumulationCSS() {
+    const maxSnow = getDayMaxSnow(weatherStage);
+    const globalLevel = accumProgress * maxSnow;
     const root = document.documentElement;
-    root.style.setProperty('--snowcap-scale', capScale.toFixed(3));
-    root.style.setProperty('--drift-height', `${driftPx}px`);
-    root.style.setProperty('--frost-opacity', frost.toFixed(3));
+
+    root.style.setProperty('--snow-acc', globalLevel.toFixed(3));
+
+    // Сугробы внизу растут вместе с накоплением снега (до 14..78px в зависимости от дня)
+    const maxDriftPx = Math.round(14 + ((weatherStage - 1) / 13) * 64);
+    const currentDriftPx = Math.round(maxDriftPx * Math.pow(accumProgress, 0.88));
+    root.style.setProperty('--drift-height', `${currentDriftPx}px`);
+
+    // Каждый блок набирает снег со своей задержкой и скоростью
+    for (const prof of tileSnowProfiles) {
+      const localP = Math.max(0, Math.min(1, (accumProgress - prof.delay) / (1 - prof.delay)));
+      const curved = Math.pow(localP, prof.speedCurve) * maxSnow;
+      prof.tile.style.setProperty('--tile-snow', curved.toFixed(3));
+    }
+
+    // Обновляем полоску заполнения и подпись на кнопке «Стряхнуть снег»
+    const fillEl = document.getElementById('shake-snow-fill');
+    const txtEl = document.getElementById('shake-snow-text');
+    const pct = Math.round(accumProgress * 100);
+    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (txtEl) {
+      txtEl.textContent = pct >= 99 ? '❄ Стряхнуть сугробы' : `❄ Стряхнуть снег (${pct}%)`;
+    }
 
     const testLbl = document.getElementById('weather-test-label');
     if (testLbl) {
-      testLbl.textContent = `Погода: Д${weatherStage}/14 (${t < 0.25 ? 'штиль' : t < 0.65 ? 'снегопад' : 'метель'})`;
+      const dur = getFillDurationSec(weatherStage);
+      testLbl.textContent = `Д${weatherStage}/14 · +снег за ${dur}с`;
     }
+  }
+
+  // Стряхивание всего снега с разлётом снежных комьев!
+  function shakeOffSnow() {
+    haptic('heavy');
+
+    const shell = document.getElementById('app-shell');
+    if (shell) {
+      shell.classList.remove('is-shaking-snow');
+      void shell.offsetWidth;
+      shell.classList.add('is-shaking-snow');
+    }
+
+    // Спавним разлетающиеся хлопья снега прямо с координат всех блоков и кнопок
+    const currentVisualSnow = accumProgress * getDayMaxSnow(weatherStage);
+    if (currentVisualSnow > 0.03) {
+      const targets = document.querySelectorAll('.bento-tile, [data-snow-host]');
+      targets.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        const drops = Math.min(10, Math.max(2, Math.round(currentVisualSnow * 6)));
+        for (let i = 0; i < drops; i++) {
+          shakeBursts.push({
+            x: r.left + Math.random() * r.width,
+            y: r.top + Math.random() * Math.min(18, r.height * 0.35),
+            vx: (Math.random() - 0.5) * 4.4,
+            vy: -1.4 + Math.random() * 2.6,
+            r: 1.5 + Math.random() * 2.8,
+            life: 1
+          });
+        }
+      });
+    }
+
+    // Сбрасываем накопленный снег в 0 и генерируем НОВУЮ случайную форму для следующего наметания
+    accumProgress = 0;
+    shakeGeneration += 1;
+    rebuildProceduralSnowDOM();
+  }
+
+  function applyWeatherStage(stage, { resetAccum = false } = {}) {
+    weatherStage = Math.min(14, Math.max(1, Number(stage) || 1));
+    const frost = weatherStage <= 3 ? 0 : Math.min(0.95, ((weatherStage - 3) / 11) * 0.95);
+    document.documentElement.style.setProperty('--frost-opacity', frost.toFixed(3));
+
     const slider = document.getElementById('weather-slider');
     if (slider && document.activeElement !== slider) {
       slider.value = String(weatherStage);
     }
 
+    if (resetAccum) {
+      accumProgress = 0;
+    }
+
+    rebuildProceduralSnowDOM();
     updateLoreDialogWeatherUI();
     DailyMusic.setStage(weatherStage);
   }
@@ -499,7 +726,7 @@
     const parts = fullDesc.split(' · ');
 
     if (badge) badge.textContent = `ДЕНЬ ${weatherStage} / 14`;
-    if (nameEl) nameEl.textContent = parts[1] || fullDesc;
+    if (nameEl) nameEl.textContent = `${parts[1] || fullDesc} (${getFillDurationSec(weatherStage)}с)`;
 
     if (meter) {
       meter.innerHTML = Array.from({ length: 14 }, (_, i) => {
@@ -514,8 +741,7 @@
     }
   }
 
-  // Холст снега и метели: мягкая инерционная физика без резких смен направления,
-  // с индивидуальной траекторией у каждой снежинки и нормировкой под 60/120 Гц экраны
+  // Холст снега + живое накопление (+2 сек на каждый день) + физика разлёта при стряхивании
   function initSnowCanvas() {
     const canvas = document.getElementById('snow-canvas');
     if (!canvas) return;
@@ -533,7 +759,7 @@
 
     const MAX_FLAKES = reducedMotion ? 55 : 320;
     const flakes = Array.from({ length: MAX_FLAKES }, (_, i) => {
-      const depth = 0.35 + Math.random() * 0.65; // параллакс глубины
+      const depth = 0.35 + Math.random() * 0.65;
       return {
         x: Math.random() * (w || 400),
         y: Math.random() * (h || 700),
@@ -556,6 +782,7 @@
     let windPhase1 = Math.random() * Math.PI * 2;
     let windPhase2 = Math.random() * Math.PI * 2;
     let lastTime = performance.now();
+    let cssSyncAcc = 0;
 
     function draw(now = performance.now()) {
       const dt = Math.min(0.05, Math.max(0.004, (now - lastTime) / 1000));
@@ -564,11 +791,20 @@
 
       ctx.clearRect(0, 0, w, h);
 
-      // Плавно догоняем целевую стадию погоды (~1.5 сек без скачков)
+      // Накопление снега по времени: День 1 = 2с, День 2 = 4с ... День 14 = 28с (+2с каждый день!)
+      if (accumProgress < 1) {
+        const fillDuration = getFillDurationSec(weatherStage);
+        accumProgress = Math.min(1, accumProgress + dt / fillDuration);
+        cssSyncAcc += dt;
+        if (cssSyncAcc >= 0.04 || accumProgress >= 1) {
+          cssSyncAcc = 0;
+          syncSnowAccumulationCSS();
+        }
+      }
+
       const targetT = (weatherStage - 1) / 13;
       smoothT += (targetT - smoothT) * (1 - Math.exp(-dt * 2.0));
 
-      // Медленное природное «дыхание» ветра с периодом 25–45 секунд (без резких маятников)
       windPhase1 += dt * 0.22;
       windPhase2 += dt * 0.13;
       const slowBreeze = Math.sin(windPhase1) * 0.55 + Math.cos(windPhase2) * 0.45;
@@ -582,7 +818,6 @@
       for (let i = 0; i < MAX_FLAKES; i++) {
         const f = flakes[i];
 
-        // Мягкое появление и исчезновение снежинок при смене плотности
         if (i < activeCount) {
           if (f.vis < 1) f.vis = Math.min(1, f.vis + fadeStep);
         } else if (f.vis > 0) {
@@ -594,7 +829,6 @@
           f.phaseA += dt * f.freqA;
           f.phaseB += dt * f.freqB;
 
-          // Непроизвольное индивидуальное покачивание каждой снежинки
           const sway = Math.sin(f.phaseA) * 0.26 + Math.cos(f.phaseB) * 0.17;
           const desiredVy = (0.42 + smoothT * 2.35) * (0.52 + f.depth * 0.68);
           const desiredVx =
@@ -602,7 +836,6 @@
               (0.48 + f.depth * 0.72) +
             sway;
 
-          // Инерция скорости — снежинка никогда не ломает траекторию резко
           f.vx += (desiredVx - f.vx) * flakeInertia;
           f.vy += (desiredVy - f.vy) * flakeInertia;
 
@@ -619,7 +852,6 @@
 
         const finalAlpha = Math.min(0.82, (f.alpha + smoothT * 0.12) * f.vis);
         const speed = Math.hypot(f.vx, f.vy);
-        // Непрерывное удлинение следа при сильной метели (без резкого переключения точек в палки)
         const stretch = Math.max(0, (speed - 1.65) * 1.4);
 
         if (stretch > 0.2 && !reducedMotion) {
@@ -640,23 +872,27 @@
         }
       }
 
+      // Отрисовка осыпающихся хлопьев снега после нажатия «Стряхнуть снег»
+      for (let i = shakeBursts.length - 1; i >= 0; i--) {
+        const b = shakeBursts[i];
+        b.vy += 0.18 * step60;
+        b.x += b.vx * step60;
+        b.y += b.vy * step60;
+        b.life -= dt * 1.35;
+        if (b.life <= 0 || b.y > h + 20) {
+          shakeBursts.splice(i, 1);
+          continue;
+        }
+        ctx.fillStyle = `rgba(244, 245, 250, ${Math.min(0.92, b.life)})`;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       if (!reducedMotion) requestAnimationFrame(draw);
     }
     requestAnimationFrame(draw);
   }
-
-  // 3 варианта SVG снежных шапок, свисающих сверху блоков календаря
-  const SNOWCAP_SVGS = [
-    `<svg viewBox="0 0 120 26" preserveAspectRatio="none">
-      <path d="M0,6 Q6,0 18,1 L102,1 Q114,0 120,6 L120,13 Q106,22 92,13 Q74,6 58,18 Q40,26 24,13 Q10,8 0,15 Z" fill="#ededf3"/>
-    </svg>`,
-    `<svg viewBox="0 0 120 26" preserveAspectRatio="none">
-      <path d="M0,5 Q8,0 20,1 L100,1 Q112,0 120,5 L120,16 Q104,10 88,20 Q68,26 50,12 Q30,7 16,19 Q6,22 0,13 Z" fill="#e9eaf0"/>
-    </svg>`,
-    `<svg viewBox="0 0 120 26" preserveAspectRatio="none">
-      <path d="M0,6 Q10,0 22,1 L98,1 Q110,0 120,6 L120,14 Q108,24 94,15 Q76,10 62,21 Q42,11 26,22 Q11,14 0,16 Z" fill="#f0f1f6"/>
-    </svg>`
-  ];
 
   // ==========================================================================
   // Состояние открытых дней и пазла
@@ -789,7 +1025,7 @@
   }
 
   // ==========================================================================
-  // Модальные окна <dialog> (основное окно дня + окно погоды по клику на заголовок)
+  // Модальные окна <dialog>
   // ==========================================================================
   let activeCleanup = null;
 
@@ -876,7 +1112,6 @@
     closeTopLayer(loreDialog);
   });
 
-  // Клик по заголовку «Макмафин епте погружаемся»
   document.getElementById('hero-title-btn')?.addEventListener('click', () => {
     haptic('medium');
     updateLoreDialogWeatherUI();
@@ -1004,10 +1239,9 @@
         .join(' ');
 
       const artSVG = day.art && TILE_ARTS[day.art] ? TILE_ARTS[day.art] : '';
-      const snowCapSVG = SNOWCAP_SVGS[day.id % SNOWCAP_SVGS.length];
 
       tile.innerHTML = `
-        <div class="bento-tile__snowcap" aria-hidden="true">${snowCapSVG}</div>
+        <div class="bento-tile__snowcap" aria-hidden="true"></div>
         <div class="bento-tile__inner">
           <div class="bento-tile__photo" style="background-image:url('${CONFIG.puzzlePhoto || 'media/richard-main.jpg'}')"></div>
           <span class="bento-tile__opened-num">${day.numLabel}</span>
@@ -1015,6 +1249,8 @@
             <span class="bento-tile__num">${day.numLabel}</span>
             ${artSVG ? `<div class="bento-tile__art" aria-hidden="true">${artSVG}</div>` : ''}
           </div>
+          <div class="bento-tile__flecks" aria-hidden="true"></div>
+          <div class="bento-tile__snowcorner" aria-hidden="true"></div>
         </div>
       `;
 
@@ -1022,6 +1258,7 @@
       grid.appendChild(tile);
     }
 
+    rebuildProceduralSnowDOM();
     requestAnimationFrame(syncPuzzleSlices);
   }
 
@@ -1733,15 +1970,31 @@
     haptic('light');
   });
 
+  document.getElementById('shake-snow-btn')?.addEventListener('click', () => {
+    shakeOffSnow();
+  });
+
+  // Бонус: физическое встряхивание телефона тоже стряхивает снег!
+  let lastPhoneShake = 0;
+  window.addEventListener('devicemotion', (e) => {
+    const acc = e.accelerationIncludingGravity;
+    if (!acc) return;
+    const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
+    if (mag > 24 && Date.now() - lastPhoneShake > 1100 && accumProgress > 0.12) {
+      lastPhoneShake = Date.now();
+      shakeOffSnow();
+    }
+  });
+
   document.getElementById('weather-slider')?.addEventListener('input', (e) => {
-    applyWeatherStage(Number(e.target.value));
+    applyWeatherStage(Number(e.target.value), { resetAccum: true });
   });
 
   document.getElementById('toggle-lock-mode')?.addEventListener('click', () => {
     bypassDateLocks = !bypassDateLocks;
     haptic('light');
     if (!bypassDateLocks) {
-      applyWeatherStage(computeAutoWeatherStage());
+      applyWeatherStage(computeAutoWeatherStage(), { resetAccum: true });
     }
     updateToolbarUI();
     renderGrid();
@@ -1788,8 +2041,8 @@
   window.addEventListener('resize', syncPuzzleSlices);
 
   hydrateHero();
-  applyWeatherStage(weatherStage);
   renderGrid();
+  applyWeatherStage(weatherStage, { resetAccum: true });
   updateProgressUI();
   updateCountdown();
   setInterval(updateCountdown, 1000);
