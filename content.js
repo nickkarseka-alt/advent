@@ -81,16 +81,25 @@ window.ADVENT_CONFIG = {
       gridArea: "4 / 1 / 5 / 2", // слева внизу (1x1 — тёмная кофта и край усов)
       tone: "black",
       art: "",
-      title: "Лотерея без проигрыша",
-      tagline: "День 2 из 14 · Скретч-карта",
-      type: "scratch-coupon",
+      trackSrc: "Музло/29 декабря.mp3",
+      title: "День 2. Насколько хорошо ты знаешь Ричи?",
+      tagline: "",
+      type: "quiz-video",
       payload: {
-        foilText: "ПОТРИ ПАЛЬЦЕМ",
-        badge: "Купон №1",
-        couponTitle: "Кофе, еда и выгул Макмафи",
-        couponDesc:
-          "Официальный купон на кофе/еду и прогулку за мой счёт в любой день, когда скажешь.",
-        couponCode: "КОД: MAKMAFYA-01"
+        question: "Насколько хорошо ты знаешь Ричи, умеет ли она хуярить дабстеп?",
+        options: [
+          {
+            text: "конечно епть",
+            isCorrect: true,
+            reply: "ну ты прям малупаню знаешь как себя"
+          },
+          {
+            text: "ты че какой ей дабстеп",
+            isCorrect: false,
+            reply: "мдаа, как такое можно было не знать..."
+          }
+        ],
+        videoSrc: "29 декабря контент/richie-dubstep.mp4"
       }
     },
 

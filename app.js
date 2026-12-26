@@ -561,8 +561,9 @@
   let whisperNotifiedForCycle = false;
   const shakeBursts = [];
 
+  // Длительность наметания: +1 секунда с каждым днём (День 1 = 2с, День 2 = 3с ... День 14 = 15с)
   function getFillDurationSec(stage) {
-    return stage * 2;
+    return stage + 1;
   }
 
   function getDayMaxSnow(stage) {
@@ -1292,6 +1293,80 @@
   `;
 
   const DAY_RENDERERS = {
+    'quiz-video'(day, container) {
+      const p = day.payload;
+      let revealTimer = null;
+
+      container.innerHTML = `
+        <div class="card-box">
+          <h2 class="quiz-question">${p.question}</h2>
+          <div class="quiz-options">
+            ${p.options
+              .map(
+                (opt, i) =>
+                  `<button type="button" class="quiz-opt" data-idx="${i}">${i + 1}) ${opt.text}</button>`
+              )
+              .join('')}
+          </div>
+        </div>
+        <div id="qv-reply" class="after-video-msg" hidden></div>
+        <div id="qv-video-wrap" class="cinema-frame" style="margin-top:12px;margin-bottom:0" hidden>
+          <video
+            id="qv-video"
+            class="cinema-video"
+            src="${encodeURI(p.videoSrc)}"
+            controls
+            playsinline
+            preload="metadata"
+          ></video>
+        </div>
+      `;
+
+      const replyBox = container.querySelector('#qv-reply');
+      const videoWrap = container.querySelector('#qv-video-wrap');
+      const video = container.querySelector('#qv-video');
+
+      video?.addEventListener('play', () => DailyMusic.setVideoPlaying(true));
+      video?.addEventListener('pause', () => DailyMusic.setVideoPlaying(false));
+      video?.addEventListener('ended', () => DailyMusic.setVideoPlaying(false));
+
+      container.querySelectorAll('.quiz-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const chosen = p.options[Number(btn.dataset.idx)];
+          markDayOpened(day.id);
+          haptic(chosen.isCorrect ? 'success' : 'warning');
+
+          container.querySelectorAll('.quiz-opt').forEach((b) => {
+            b.disabled = true;
+            b.style.opacity = b === btn ? '1' : '0.45';
+          });
+          btn.style.borderColor = chosen.isCorrect ? '#f2f2f4' : '#8f1829';
+
+          if (replyBox) {
+            replyBox.textContent = chosen.reply;
+            replyBox.hidden = false;
+            replyBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+
+          clearTimeout(revealTimer);
+          revealTimer = setTimeout(() => {
+            if (videoWrap) {
+              videoWrap.hidden = false;
+              videoWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+          }, 650);
+        });
+      });
+
+      return () => {
+        clearTimeout(revealTimer);
+        if (video && !video.paused) {
+          video.pause();
+        }
+        DailyMusic.setVideoPlaying(false);
+      };
+    },
+
     'video-story'(day, container) {
       markDayOpened(day.id);
       const p = day.payload;
