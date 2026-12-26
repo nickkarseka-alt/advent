@@ -1418,7 +1418,6 @@
               </div>
             </div>
           </div>
-          <span id="seq-circle-hint" class="video-circle-hint">нажми на кружочек</span>
         </div>
         <div id="seq-outro" class="after-video-msg" hidden>${p.outroText}</div>
       `;
@@ -1428,7 +1427,6 @@
       const midBox = container.querySelector('#seq-mid');
       const circleStage = container.querySelector('#seq-circle-stage');
       const circleWrap = container.querySelector('#seq-circle-wrap');
-      const circleHint = container.querySelector('#seq-circle-hint');
       const v2 = container.querySelector('#seq-v2');
       const outroBox = container.querySelector('#seq-outro');
 
@@ -1475,17 +1473,14 @@
 
       v2?.addEventListener('play', () => {
         circleWrap?.classList.add('is-playing');
-        if (circleHint) circleHint.textContent = 'идёт кружочек...';
         DailyMusic.setVideoPlaying(true);
       });
       v2?.addEventListener('pause', () => {
         circleWrap?.classList.remove('is-playing');
-        if (circleHint) circleHint.textContent = 'нажми, чтобы продолжить';
         DailyMusic.setVideoPlaying(false);
       });
       v2?.addEventListener('ended', () => {
         circleWrap?.classList.remove('is-playing');
-        if (circleHint) circleHint.textContent = 'кружочек просмотрен (нажми для повтора)';
         DailyMusic.setVideoPlaying(false);
         haptic('success');
         if (outroBox) {
