@@ -1712,11 +1712,14 @@
         </div>
         <div class="card-box">
           ${p.paragraphs.map((txt) => `<p>${txt}</p>`).join('')}
-          <div class="signature">${p.signature}</div>
+          ${p.signature ? `<div class="signature">${p.signature}</div>` : ''}
         </div>
       `;
 
       let running = true;
+      let autoTimer = null;
+      let extraTimer = null;
+
       requestAnimationFrame(() => {
         const box = container.querySelector('#fw-box');
         const canvas = container.querySelector('#fw-canvas');
@@ -1728,11 +1731,12 @@
         const particles = [];
         const palette = ['#f2f2f4', '#8f1829', '#c42338', '#a1a1aa'];
 
-        function burst(x, y) {
-          haptic('light');
+        function burst(x, y, withHaptic = false) {
+          if (withHaptic) haptic('light');
           const color = palette[Math.floor(Math.random() * palette.length)];
-          for (let i = 0; i < 32; i++) {
-            const angle = (Math.PI * 2 * i) / 32 + Math.random() * 0.2;
+          const count = 28 + Math.floor(Math.random() * 15);
+          for (let i = 0; i < count; i++) {
+            const angle = (Math.PI * 2 * i) / count + Math.random() * 0.2;
             const speed = Math.random() * 2.7 + 0.8;
             particles.push({
               x,
@@ -1745,12 +1749,28 @@
           }
         }
 
-        burst(w * 0.32, h * 0.42);
-        setTimeout(() => running && burst(w * 0.68, h * 0.36), 300);
+        function fireRandomBurst() {
+          if (!running) return;
+          burst(w * (0.16 + Math.random() * 0.68), h * (0.18 + Math.random() * 0.44), false);
+          if (Math.random() < 0.35) {
+            extraTimer = setTimeout(() => {
+              if (running) {
+                burst(w * (0.16 + Math.random() * 0.68), h * (0.18 + Math.random() * 0.44), false);
+              }
+            }, 220);
+          }
+        }
+
+        burst(w * 0.32, h * 0.42, false);
+        extraTimer = setTimeout(() => {
+          if (running) burst(w * 0.68, h * 0.36, false);
+        }, 280);
+
+        autoTimer = setInterval(fireRandomBurst, 820);
 
         canvas.addEventListener('pointerdown', (e) => {
           const r = canvas.getBoundingClientRect();
-          burst(((e.clientX - r.left) / r.width) * w, ((e.clientY - r.top) / r.height) * h);
+          burst(((e.clientX - r.left) / r.width) * w, ((e.clientY - r.top) / r.height) * h, true);
         });
 
         function loop() {
@@ -1782,6 +1802,8 @@
 
       return () => {
         running = false;
+        clearInterval(autoTimer);
+        clearTimeout(extraTimer);
       };
     },
 
