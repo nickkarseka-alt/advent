@@ -50,7 +50,7 @@ window.ADVENT_CONFIG = {
       tone: "ash",
       art: "",
       trackSrc: "Музло/28 декабря.mp3",
-      title: "День 1. Я Новенький? Я смешарик))",
+      title: "День 1. Я Новенький? Я смешарик)) или как сказать маме что я газява 67...",
       tagline: "",
       type: "video-story",
       payload: {
