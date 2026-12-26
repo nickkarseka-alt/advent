@@ -176,17 +176,17 @@ body {
 
 .header__title {
   margin: 0;
-  font-size: 30px;
+  font-size: 22px;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  line-height: 1;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
   color: var(--white);
 }
 
 .header__sub {
   margin: 6px 0 0;
-  font-size: 12px;
-  letter-spacing: 0.03em;
+  font-size: 12.5px;
+  line-height: 1.4;
   color: var(--grey);
 }
 
@@ -721,8 +721,34 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
 .cinema-video {
   display: block;
   width: 100%;
-  max-height: 260px;
+  max-height: 350px;
+  object-fit: contain;
   background: #050505;
+}
+
+.after-video-msg {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(135deg, rgba(143, 24, 41, 0.28), rgba(17, 17, 19, 0.95));
+  border: 1px solid var(--burgundy-bright);
+  color: var(--white);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  animation: pop-after-video 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes pop-after-video {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .cinema-placeholder {

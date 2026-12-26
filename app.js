@@ -36,58 +36,132 @@
     } catch (_) {}
   }
 
-  // Ненавязчивый меланхоличный лоу-фай синт
-  const SoundBox = (() => {
-    let ctx = null;
-    let playing = false;
-    let timerId = null;
-    const notes = [293.66, 349.23, 440.0, 392.0, 349.23, 329.63, 293.66, 261.63];
-    let step = 0;
+  // ==========================================================================
+  // Ежедневный аудиоплеер (играет трек текущего дня: 28 дек -> своя песня, 29 дек -> новая)
+  // ==========================================================================
+  const DailyMusic = (() => {
+    const audio = new Audio();
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.volume = 0.55;
 
-    function ensureCtx() {
-      if (!ctx) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) ctx = new AudioCtx();
+    let currentSrc = '';
+    let userMuted = false;
+    let videoIsPlaying = false;
+    let startedOnce = false;
+
+    function getTrackForToday() {
+      const todayISO = getLocalISODate();
+      // Ищем точное совпадение с сегодняшней датой
+      const exact = CONFIG.days.find((d) => d.unlockDate === todayISO && d.trackSrc);
+      if (exact) return exact.trackSrc;
+
+      // Если сегодня ещё до старта (26-27 декабря) — берём песню первого дня (28 декабря)
+      const firstDay = CONFIG.days[0];
+      if (firstDay && todayISO <= firstDay.unlockDate && firstDay.trackSrc) {
+        return firstDay.trackSrc;
       }
-      if (ctx?.state === 'suspended') ctx.resume();
-      return ctx;
+
+      // Иначе берём последний наступивший день, у которого задан свой трек
+      const pastWithTrack = [...CONFIG.days]
+        .filter((d) => d.unlockDate <= todayISO && d.trackSrc)
+        .pop();
+      return pastWithTrack?.trackSrc || firstDay?.trackSrc || '';
     }
 
-    function playTone(freq, duration = 1.15, gainVal = 0.035) {
-      const audio = ensureCtx();
-      if (!audio) return;
-      const now = audio.currentTime;
-      const osc = audio.createOscillator();
-      const gain = audio.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-      osc.connect(gain);
-      gain.connect(audio.destination);
-      osc.start(now);
-      osc.stop(now + duration + 0.05);
+    function syncButtonUI() {
+      const btn = document.getElementById('sound-toggle');
+      const lbl = document.getElementById('sound-label');
+      const isPlaying = !audio.paused && !userMuted;
+      btn?.setAttribute('aria-pressed', String(isPlaying));
+      if (lbl) lbl.textContent = isPlaying ? '♫ музло: вкл' : '♫ музло: выкл';
+    }
+
+    function loadTrack(rawPath) {
+      if (!rawPath) return;
+      const encoded = encodeURI(rawPath);
+      if (currentSrc === encoded) return;
+      currentSrc = encoded;
+      audio.src = encoded;
+    }
+
+    function tryPlay() {
+      if (userMuted || videoIsPlaying || !currentSrc) return;
+      const p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          if (videoIsPlaying || userMuted) {
+            audio.pause();
+            return;
+          }
+          startedOnce = true;
+          syncButtonUI();
+        }).catch(() => {
+          syncButtonUI();
+        });
+      }
+    }
+
+    function init() {
+      loadTrack(getTrackForToday());
+      audio.addEventListener('play', syncButtonUI);
+      audio.addEventListener('pause', syncButtonUI);
+
+      // Пробуем запустить сразу (в части клиентов Telegram работает сразу)
+      tryPlay();
+
+      // Если браузер требует первого касания экрана — запускаем при первом тапе
+      const unlockOnGesture = (e) => {
+        if (startedOnce || userMuted) return;
+        if (e.target?.closest?.('#sound-toggle')) return;
+        tryPlay();
+      };
+      document.addEventListener('pointerdown', unlockOnGesture, { passive: true });
+    }
+
+    function switchForDayIfAvailable(day) {
+      // В режиме теста (или при открытии дня со своим треком) переключаем на песню этого дня
+      if (day?.trackSrc) {
+        const encoded = encodeURI(day.trackSrc);
+        if (currentSrc !== encoded) {
+          loadTrack(day.trackSrc);
+        }
+        tryPlay();
+      } else {
+        // Возвращаем трек сегодняшнего дня, если у карточки нет отдельного
+        const todayTrack = getTrackForToday();
+        if (todayTrack && currentSrc !== encodeURI(todayTrack)) {
+          loadTrack(todayTrack);
+        }
+      }
+    }
+
+    function setVideoPlaying(active) {
+      videoIsPlaying = active;
+      if (active) {
+        if (!audio.paused) audio.pause();
+      } else if (!userMuted) {
+        tryPlay();
+      }
     }
 
     function toggle() {
-      playing = !playing;
-      if (playing) {
-        ensureCtx();
-        const tick = () => {
-          if (!playing) return;
-          playTone(notes[step % notes.length], 1.3, 0.032);
-          step += 1;
-          timerId = setTimeout(tick, 760);
-        };
-        tick();
+      if (!currentSrc) loadTrack(getTrackForToday());
+      if (audio.paused || userMuted) {
+        userMuted = false;
+        startedOnce = true;
+        if (!videoIsPlaying) {
+          audio.play().catch(() => {});
+        }
       } else {
-        clearTimeout(timerId);
+        userMuted = true;
+        audio.pause();
       }
-      return playing;
+      syncButtonUI();
+      return !userMuted;
     }
 
-    return { toggle, playTone };
+    return { init, toggle, switchForDayIfAvailable, setVideoPlaying };
   })();
 
   let openedIds = new Set();
@@ -513,7 +587,11 @@
     document.getElementById('dialog-num').textContent = day.shortDate;
     document.getElementById('dialog-date').textContent = day.dateLabel;
     document.getElementById('dialog-title').textContent = day.title;
-    document.getElementById('dialog-tagline').textContent = day.tagline || '';
+    const taglineEl = document.getElementById('dialog-tagline');
+    taglineEl.textContent = day.tagline || '';
+    taglineEl.hidden = !day.tagline;
+
+    DailyMusic.switchForDayIfAvailable(day);
 
     const body = document.getElementById('dialog-body');
     body.innerHTML = '';
@@ -538,6 +616,55 @@
   `;
 
   const DAY_RENDERERS = {
+    'video-story'(day, container) {
+      markDayOpened(day.id);
+      const p = day.payload;
+
+      container.innerHTML = `
+        <div class="card-box" style="margin-bottom:12px">
+          ${p.paragraphs.map((txt) => `<p>${txt}</p>`).join('')}
+        </div>
+        <div class="cinema-frame" style="margin-bottom:0">
+          <video
+            id="story-video"
+            class="cinema-video"
+            src="${encodeURI(p.videoSrc)}"
+            controls
+            playsinline
+            preload="metadata"
+          ></video>
+        </div>
+        <div id="after-video-box" class="after-video-msg" hidden>
+          ${p.afterVideoText || ''}
+        </div>
+      `;
+
+      const video = container.querySelector('#story-video');
+      const afterBox = container.querySelector('#after-video-box');
+
+      video?.addEventListener('play', () => {
+        DailyMusic.setVideoPlaying(true);
+      });
+      video?.addEventListener('pause', () => {
+        DailyMusic.setVideoPlaying(false);
+      });
+      video?.addEventListener('ended', () => {
+        DailyMusic.setVideoPlaying(false);
+        if (afterBox && p.afterVideoText) {
+          afterBox.hidden = false;
+          haptic('success');
+          afterBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+
+      return () => {
+        if (video && !video.paused) {
+          video.pause();
+        }
+        DailyMusic.setVideoPlaying(false);
+      };
+    },
+
     note(day, container) {
       markDayOpened(day.id);
       const p = day.payload;
@@ -1060,12 +1187,10 @@
         </div>
       `;
 
-      const chords = [293.66, 349.23, 392.0, 440.0];
       container.querySelectorAll('.track-item').forEach((btn) => {
         btn.addEventListener('click', () => {
           const i = Number(btn.dataset.idx);
           haptic('light');
-          SoundBox.playTone(chords[i % chords.length], 0.8, 0.03);
           container.querySelectorAll('.track-item').forEach((b) => b.classList.remove('is-active'));
           btn.classList.add('is-active');
           const track = p.tracks[i];
@@ -1130,18 +1255,18 @@
     video.controls = true;
     video.playsInline = true;
     video.preload = 'metadata';
-    video.src = payload.videoSrc;
+    video.src = encodeURI(payload.videoSrc);
+    video.addEventListener('play', () => DailyMusic.setVideoPlaying(true));
+    video.addEventListener('pause', () => DailyMusic.setVideoPlaying(false));
+    video.addEventListener('ended', () => DailyMusic.setVideoPlaying(false));
     video.addEventListener('error', showPlaceholder, { once: true });
     slot.appendChild(video);
   }
 
   // Кнопки управления
-  document.getElementById('sound-toggle')?.addEventListener('click', (e) => {
-    const btn = e.currentTarget;
-    const isOn = SoundBox.toggle();
+  document.getElementById('sound-toggle')?.addEventListener('click', () => {
+    DailyMusic.toggle();
     haptic('light');
-    btn.setAttribute('aria-pressed', String(isOn));
-    document.getElementById('sound-label').textContent = isOn ? 'звук: вкл' : 'звук: выкл';
   });
 
   document.getElementById('toggle-lock-mode')?.addEventListener('click', () => {
@@ -1199,4 +1324,5 @@
   updateCountdown();
   setInterval(updateCountdown, 1000);
   initSnowCanvas();
+  DailyMusic.init();
 })();
