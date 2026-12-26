@@ -704,9 +704,9 @@ body {
   margin-top: 10px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 10px;
-  min-height: 26px;
+  min-height: 0;
 }
 
 .board-footer__timer {
