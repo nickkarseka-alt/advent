@@ -3,6 +3,10 @@
 
   const CONFIG = window.ADVENT_CONFIG;
   const STORAGE_KEY = 'makmafya_bento_opened_v3';
+  const VOLUME_KEY = 'makmafya_volume_v1';
+
+  const dialog = document.getElementById('day-dialog');
+  const loreDialog = document.getElementById('lore-dialog');
 
   let tg = null;
   function initTelegram() {
@@ -14,7 +18,10 @@
       tg.disableVerticalSwipes?.();
       tg.setHeaderColor?.('#070708');
       tg.setBackgroundColor?.('#070708');
-      tg.BackButton?.onClick?.(() => closeTopLayer(dialog));
+      tg.BackButton?.onClick?.(() => {
+        if (loreDialog?.open) closeTopLayer(loreDialog);
+        else if (dialog?.open) closeTopLayer(dialog);
+      });
     } catch (_) {}
   }
   initTelegram();
@@ -36,17 +43,28 @@
     } catch (_) {}
   }
 
+  function getLocalISODate(date = new Date()) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
   // ==========================================================================
-  // Аудио-директор:
-  // 1) В главном меню играет menuTrackSrc ("Музло/фоновая песня.mp3")
-  // 2) При входе в карточку дня играет песня этой карточки (day.trackSrc, напр. "Музло/28 декабря.mp3")
-  // 3) Во время просмотра любого видео ВСЕ песни ставятся на паузу
+  // Аудио-директор с регулировкой громкости (включая Web Audio GainNode для iPhone!)
   // ==========================================================================
   const DailyMusic = (() => {
+    let savedVol = 0.25;
+    try {
+      const rawV = localStorage.getItem(VOLUME_KEY);
+      if (rawV !== null && !Number.isNaN(Number(rawV))) {
+        savedVol = Math.min(1, Math.max(0, Number(rawV)));
+      }
+    } catch (_) {}
+
     const menuAudio = new Audio();
     menuAudio.loop = true;
     menuAudio.preload = 'auto';
-    menuAudio.volume = 0.5;
     if (CONFIG.menuTrackSrc) {
       menuAudio.src = encodeURI(CONFIG.menuTrackSrc);
     }
@@ -54,21 +72,63 @@
     const cardAudio = new Audio();
     cardAudio.loop = true;
     cardAudio.preload = 'auto';
-    cardAudio.volume = 0.55;
+
+    const isIOS =
+      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+    let audioCtx = null;
+    let masterGain = null;
+    let nodesWired = false;
+
+    function wireWebAudioGain() {
+      if (!isIOS) return;
+      if (nodesWired) {
+        if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
+        return;
+      }
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        audioCtx = new AudioCtx();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = userMuted ? 0 : savedVol;
+        masterGain.connect(audioCtx.destination);
+
+        const src1 = audioCtx.createMediaElementSource(menuAudio);
+        const src2 = audioCtx.createMediaElementSource(cardAudio);
+        src1.connect(masterGain);
+        src2.connect(masterGain);
+        nodesWired = true;
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      } catch (_) {}
+    }
 
     let cardSrc = '';
-    let userMuted = false;
+    let userMuted = savedVol === 0;
     let inCardModal = false;
     let activeCardHasTrack = false;
     let videoIsPlaying = false;
     let unlockedOnce = false;
 
+    function applyVolumeValues() {
+      const eff = userMuted ? 0 : savedVol;
+      menuAudio.volume = eff;
+      cardAudio.volume = eff;
+      if (masterGain && audioCtx) {
+        masterGain.gain.setValueAtTime(eff, audioCtx.currentTime);
+      }
+    }
+    applyVolumeValues();
+
     function syncButtonUI() {
       const btn = document.getElementById('sound-toggle');
-      const lbl = document.getElementById('sound-label');
-      const anyPlaying = (!menuAudio.paused || !cardAudio.paused) && !userMuted;
-      btn?.setAttribute('aria-pressed', String(!userMuted && (anyPlaying || videoIsPlaying)));
-      if (lbl) lbl.textContent = userMuted ? '♫ музло: выкл' : '♫ музло: вкл';
+      const slider = document.getElementById('volume-slider');
+      const active = !userMuted && savedVol > 0;
+      btn?.setAttribute('aria-pressed', String(active));
+      if (slider && document.activeElement !== slider) {
+        slider.value = String(Math.round((userMuted ? 0 : savedVol) * 100));
+      }
     }
 
     function safePause(aud) {
@@ -76,15 +136,15 @@
     }
 
     function reconcile() {
-      // Если звук выключен кнопкой ИЛИ сейчас играет видео — паузим ВСЮ музыку
-      if (userMuted || videoIsPlaying) {
+      applyVolumeValues();
+
+      if (userMuted || savedVol === 0 || videoIsPlaying) {
         safePause(menuAudio);
         safePause(cardAudio);
         syncButtonUI();
         return;
       }
 
-      // Если открыта карточка со своей песней — паузим фон меню и включаем песню карточки
       if (inCardModal && activeCardHasTrack && cardSrc) {
         safePause(menuAudio);
         const p = cardAudio.play();
@@ -101,7 +161,6 @@
         return;
       }
 
-      // Иначе (мы в главном меню, либо у тестовой карточки пока нет своей песни) — играет фоновая песня меню
       safePause(cardAudio);
       if (CONFIG.menuTrackSrc) {
         const p = menuAudio.play();
@@ -120,6 +179,22 @@
     }
 
     function init() {
+      const slider = document.getElementById('volume-slider');
+      if (slider) {
+        slider.value = String(Math.round((userMuted ? 0 : savedVol) * 100));
+        slider.addEventListener('input', () => {
+          wireWebAudioGain();
+          const v = Number(slider.value) / 100;
+          savedVol = v;
+          userMuted = v === 0;
+          unlockedOnce = true;
+          try {
+            localStorage.setItem(VOLUME_KEY, String(savedVol));
+          } catch (_) {}
+          reconcile();
+        });
+      }
+
       menuAudio.addEventListener('play', syncButtonUI);
       menuAudio.addEventListener('pause', syncButtonUI);
       cardAudio.addEventListener('play', syncButtonUI);
@@ -128,14 +203,17 @@
       reconcile();
 
       const unlockOnGesture = (e) => {
+        wireWebAudioGain();
         if (unlockedOnce || userMuted) return;
-        if (e.target?.closest?.('#sound-toggle')) return;
+        if (e.target?.closest?.('#sound-toggle, #volume-slider')) return;
         reconcile();
       };
-      document.addEventListener('pointerdown', unlockOnGesture, { passive: true });
+      document.addEventListener('click', unlockOnGesture, { passive: true });
+      document.addEventListener('touchend', unlockOnGesture, { passive: true });
     }
 
     function enterCard(day) {
+      wireWebAudioGain();
       inCardModal = true;
       videoIsPlaying = false;
       if (day?.trackSrc) {
@@ -144,7 +222,9 @@
           cardSrc = encoded;
           cardAudio.src = encoded;
         } else {
-          cardAudio.currentTime = 0;
+          try {
+            cardAudio.currentTime = 0;
+          } catch (_) {}
         }
         activeCardHasTrack = true;
       } else {
@@ -170,7 +250,13 @@
     }
 
     function toggle() {
-      userMuted = !userMuted;
+      wireWebAudioGain();
+      if (userMuted || savedVol === 0) {
+        userMuted = false;
+        if (savedVol === 0) savedVol = 0.25;
+      } else {
+        userMuted = true;
+      }
       unlockedOnce = true;
       reconcile();
       return !userMuted;
@@ -179,6 +265,185 @@
     return { init, toggle, enterCard, exitCard, setVideoPlaying };
   })();
 
+  // ==========================================================================
+  // Система усугубления погоды по дням (День 1 -> День 14: от снежка до бурана и сугробов)
+  // ==========================================================================
+  const WEATHER_TITLES = [
+    'День 1 · Беззаботный снежок',
+    'День 2 · Лёгкий минус',
+    'День 3 · Снег густеет',
+    'День 4 · Новогодний снегопад',
+    'День 5 · Ветер крепчает',
+    'День 6 · Заметает дорожки',
+    'День 7 · Организм входит в тонус',
+    'День 8 · Позёмка и сугробы',
+    'День 9 · Плотная метель',
+    'День 10 · Штормовой ветер',
+    'День 11 · Режим носильщика кирпичей',
+    'День 12 · Суровая вьюга',
+    'День 13 · Полярный экспресс',
+    'День 14 · Лютый буран (машинист поезда)'
+  ];
+
+  function computeAutoWeatherStage() {
+    const todayISO = getLocalISODate();
+    let stage = 1;
+    CONFIG.days.forEach((d, idx) => {
+      if (todayISO >= d.unlockDate) stage = idx + 1;
+    });
+    return Math.min(14, Math.max(1, stage));
+  }
+
+  let weatherStage = computeAutoWeatherStage();
+
+  function applyWeatherStage(stage) {
+    weatherStage = Math.min(14, Math.max(1, Number(stage) || 1));
+    // t от 0.0 (День 1) до 1.0 (День 14)
+    const t = (weatherStage - 1) / 13;
+
+    // 1. Снежные шапки на блоках: в дни 1-2 чисто, с 3-го дня начинают расти до густых навесов
+    const capScale = weatherStage <= 2 ? 0 : Math.min(1.25, ((weatherStage - 2) / 12) * 1.25);
+
+    // 2. Сугробы снизу экрана: растут с 3-го дня от 0px до 76px
+    const driftPx = weatherStage <= 2 ? 0 : Math.round(((weatherStage - 2) / 12) * 76);
+
+    // 3. Морозная дымка по краям: появляется с 5-го дня
+    const frost = weatherStage <= 4 ? 0 : Math.min(0.95, ((weatherStage - 4) / 10) * 0.95);
+
+    const root = document.documentElement;
+    root.style.setProperty('--snowcap-scale', capScale.toFixed(3));
+    root.style.setProperty('--drift-height', `${driftPx}px`);
+    root.style.setProperty('--frost-opacity', frost.toFixed(3));
+
+    const testLbl = document.getElementById('weather-test-label');
+    if (testLbl) {
+      testLbl.textContent = `Погода: Д${weatherStage}/14 (${t < 0.25 ? 'штиль' : t < 0.65 ? 'снегопад' : 'метель'})`;
+    }
+    const slider = document.getElementById('weather-slider');
+    if (slider && document.activeElement !== slider) {
+      slider.value = String(weatherStage);
+    }
+
+    updateLoreDialogWeatherUI();
+  }
+
+  function updateLoreDialogWeatherUI() {
+    const badge = document.getElementById('lore-stage-badge');
+    const nameEl = document.getElementById('lore-stage-name');
+    const meter = document.getElementById('lore-weather-meter');
+    const fullDesc = WEATHER_TITLES[weatherStage - 1] || `День ${weatherStage}`;
+    const parts = fullDesc.split(' · ');
+
+    if (badge) badge.textContent = `ДЕНЬ ${weatherStage} / 14`;
+    if (nameEl) nameEl.textContent = parts[1] || fullDesc;
+
+    if (meter) {
+      meter.innerHTML = Array.from({ length: 14 }, (_, i) => {
+        const cls =
+          i + 1 === weatherStage
+            ? 'weather-meter__bar is-current'
+            : i + 1 < weatherStage
+              ? 'weather-meter__bar is-filled'
+              : 'weather-meter__bar';
+        return `<span class="${cls}"></span>`;
+      }).join('');
+    }
+  }
+
+  // Холст снега и метели: динамически перестраивает интенсивность, ветер и полосы вьюги под weatherStage
+  function initSnowCanvas() {
+    const canvas = document.getElementById('snow-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let w = 0;
+    let h = 0;
+    function resize() {
+      w = canvas.width = window.innerWidth;
+      h = canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    const MAX_FLAKES = reducedMotion ? 60 : 340;
+    const flakes = Array.from({ length: MAX_FLAKES }, () => ({
+      x: Math.random() * (w || 400),
+      y: Math.random() * (h || 700),
+      seed: Math.random(),
+      sizeBase: Math.random() * 1.8 + 0.6,
+      speedMul: Math.random() * 0.65 + 0.65,
+      alpha: Math.random() * 0.42 + 0.16
+    }));
+
+    let tick = 0;
+    function draw() {
+      ctx.clearRect(0, 0, w, h);
+      tick += 0.016;
+
+      const t = (weatherStage - 1) / 13; // 0..1
+      const activeCount = Math.round(22 + t * (MAX_FLAKES - 22));
+      const baseVy = 0.35 + t * 3.5;
+      // Ветер: от почти нуля в День 1 до мощных штормовых порывов в метель (Дни 10-14)
+      const gust = Math.sin(tick * (0.9 + t * 1.8)) * (0.15 + t * 2.1);
+      const baseVx = t * 3.2 + gust;
+      const isBlizzard = t >= 0.55 && !reducedMotion;
+
+      for (let i = 0; i < activeCount; i++) {
+        const f = flakes[i];
+        const r = f.sizeBase * (0.85 + t * 0.55);
+        const vy = baseVy * f.speedMul;
+        const vx = baseVx * f.speedMul + Math.sin(tick * 2 + f.seed * 10) * 0.25;
+
+        if (isBlizzard && f.seed > 0.35) {
+          // Диагональные снежные росчерки настоящей метели
+          ctx.strokeStyle = `rgba(240, 242, 248, ${Math.min(0.75, f.alpha + t * 0.18)})`;
+          ctx.lineWidth = r * 0.9;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(f.x, f.y);
+          ctx.lineTo(f.x - vx * 2.4, f.y - vy * 2.0);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = `rgba(242, 243, 247, ${Math.min(0.8, f.alpha + t * 0.15)})`;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (!reducedMotion) {
+          f.y += vy;
+          f.x += vx;
+          if (f.y > h + 12) {
+            f.y = -10;
+            f.x = Math.random() * w;
+          }
+          if (f.x > w + 16) f.x = -12;
+          if (f.x < -16) f.x = w + 12;
+        }
+      }
+
+      if (!reducedMotion) requestAnimationFrame(draw);
+    }
+    draw();
+  }
+
+  // 3 варианта SVG снежных шапок, свисающих сверху блоков календаря
+  const SNOWCAP_SVGS = [
+    `<svg viewBox="0 0 120 26" preserveAspectRatio="none">
+      <path d="M0,6 Q6,0 18,1 L102,1 Q114,0 120,6 L120,13 Q106,22 92,13 Q74,6 58,18 Q40,26 24,13 Q10,8 0,15 Z" fill="#ededf3"/>
+    </svg>`,
+    `<svg viewBox="0 0 120 26" preserveAspectRatio="none">
+      <path d="M0,5 Q8,0 20,1 L100,1 Q112,0 120,5 L120,16 Q104,10 88,20 Q68,26 50,12 Q30,7 16,19 Q6,22 0,13 Z" fill="#e9eaf0"/>
+    </svg>`,
+    `<svg viewBox="0 0 120 26" preserveAspectRatio="none">
+      <path d="M0,6 Q10,0 22,1 L98,1 Q110,0 120,6 L120,14 Q108,24 94,15 Q76,10 62,21 Q42,11 26,22 Q11,14 0,16 Z" fill="#f0f1f6"/>
+    </svg>`
+  ];
+
+  // ==========================================================================
+  // Состояние открытых дней и пазла
+  // ==========================================================================
   let openedIds = new Set();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -196,19 +461,11 @@
   let bypassDateLocks = showAuthorToolbar;
   let isMergedView = false;
 
-  function getLocalISODate(date = new Date()) {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  }
-
   function isDayUnlocked(day) {
     if (bypassDateLocks) return true;
     return getLocalISODate() >= day.unlockDate;
   }
 
-  // Минималистичные векторные иллюстрации на крупных плитках (в стиле референса, но чёрно-бордово-белые)
   const TILE_ARTS = {
     'pine-tree': `
       <svg width="100%" height="72%" viewBox="0 0 90 120" preserveAspectRatio="xMidYMax meet">
@@ -259,7 +516,6 @@
     `
   };
 
-  // Точное выравнивание фрагментов общего фото Макмафи и Ричарда по всей сетке 4x5
   let photoNaturalRatio = 3 / 4;
   const preloadImg = new Image();
   preloadImg.onload = () => {
@@ -282,7 +538,6 @@
     let shiftX = 0;
     let shiftY = 0;
 
-    // Математика object-fit: cover без единого пикселя искажений
     if (gridRatio > photoNaturalRatio) {
       bgW = gRect.width;
       bgH = bgW / photoNaturalRatio;
@@ -304,60 +559,6 @@
     }
   }
 
-  // Тонкий монохромный снег
-  function initSnowCanvas() {
-    const canvas = document.getElementById('snow-canvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    let w = 0;
-    let h = 0;
-    const flakes = [];
-    const COUNT = reducedMotion ? 16 : 36;
-
-    function resize() {
-      w = canvas.width = window.innerWidth;
-      h = canvas.height = window.innerHeight;
-    }
-    resize();
-    window.addEventListener('resize', resize);
-
-    for (let i = 0; i < COUNT; i++) {
-      flakes.push({
-        x: Math.random() * w,
-        y: Math.random() * h,
-        r: Math.random() * 1.4 + 0.5,
-        vy: Math.random() * 0.36 + 0.16,
-        vx: (Math.random() - 0.5) * 0.18,
-        alpha: Math.random() * 0.28 + 0.1
-      });
-    }
-
-    function draw() {
-      ctx.clearRect(0, 0, w, h);
-      for (const f of flakes) {
-        ctx.fillStyle = `rgba(242, 242, 244, ${f.alpha})`;
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (!reducedMotion) {
-          f.y += f.vy;
-          f.x += f.vx;
-          if (f.y > h + 4) {
-            f.y = -4;
-            f.x = Math.random() * w;
-          }
-          if (f.x < -4) f.x = w + 4;
-          if (f.x > w + 4) f.x = -4;
-        }
-      }
-      if (!reducedMotion) requestAnimationFrame(draw);
-    }
-    draw();
-  }
-
   let toastTimer = null;
   function showToast(text) {
     const el = document.getElementById('noir-toast');
@@ -370,8 +571,9 @@
     }, 2500);
   }
 
-  // Нативный <dialog>
-  const dialog = document.getElementById('day-dialog');
+  // ==========================================================================
+  // Модальные окна <dialog> (основное окно дня + окно погоды по клику на заголовок)
+  // ==========================================================================
   let activeCleanup = null;
 
   let supportsDisplayTransition;
@@ -395,7 +597,7 @@
   }
 
   async function closeTopLayer(el) {
-    if (!el.open) return;
+    if (!el?.open) return;
     if (!supportsTopLayerExit()) {
       el.setAttribute('data-closing', '');
       const animations = el.getAnimations({ subtree: true });
@@ -411,42 +613,67 @@
     el.close();
   }
 
-  if (dialog && !('closedBy' in HTMLDialogElement.prototype)) {
-    dialog.addEventListener('click', (event) => {
-      if (event.target !== dialog) return;
-      const rect = dialog.getBoundingClientRect();
-      const inside =
-        rect.top <= event.clientY &&
-        event.clientY <= rect.top + rect.height &&
-        rect.left <= event.clientX &&
-        event.clientX <= rect.left + rect.width;
-      if (!inside) closeTopLayer(dialog);
+  function setupDialogDismiss(dlg, onAfterClose) {
+    if (!dlg) return;
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      dlg.addEventListener('click', (event) => {
+        if (event.target !== dlg) return;
+        const rect = dlg.getBoundingClientRect();
+        const inside =
+          rect.top <= event.clientY &&
+          event.clientY <= rect.top + rect.height &&
+          rect.left <= event.clientX &&
+          event.clientX <= rect.left + rect.width;
+        if (!inside) closeTopLayer(dlg);
+      });
+    }
+
+    dlg.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      closeTopLayer(dlg);
+    });
+
+    dlg.addEventListener('close', () => {
+      dlg.returnValue = '';
+      onAfterClose?.();
+      if (!dialog?.open && !loreDialog?.open) {
+        tg?.BackButton?.hide?.();
+      }
     });
   }
 
-  dialog?.addEventListener('cancel', (event) => {
-    event.preventDefault();
-    closeTopLayer(dialog);
-  });
-
-  dialog?.addEventListener('close', () => {
-    dialog.returnValue = '';
+  setupDialogDismiss(dialog, () => {
     if (typeof activeCleanup === 'function') {
       activeCleanup();
       activeCleanup = null;
     }
     DailyMusic.exitCard();
-    tg?.BackButton?.hide?.();
   });
 
-  document.getElementById('dialog-close-btn')?.addEventListener('click', () => {
-    closeTopLayer(dialog);
+  setupDialogDismiss(loreDialog);
+
+  document.getElementById('dialog-close-btn')?.addEventListener('click', () => closeTopLayer(dialog));
+  document.getElementById('lore-close-btn')?.addEventListener('click', () => closeTopLayer(loreDialog));
+  document.getElementById('lore-ok-btn')?.addEventListener('click', () => {
+    haptic('light');
+    closeTopLayer(loreDialog);
+  });
+
+  // Клик по заголовку «Макмафин епте погружаемся»
+  document.getElementById('hero-title-btn')?.addEventListener('click', () => {
+    haptic('medium');
+    updateLoreDialogWeatherUI();
+    loreDialog?.showModal();
+    tg?.BackButton?.show?.();
   });
 
   function hydrateHero() {
     document.getElementById('hero-edition').textContent = CONFIG.hero.edition;
     document.getElementById('hero-title').textContent = CONFIG.hero.title;
     document.getElementById('hero-subtitle').textContent = CONFIG.hero.subtitle;
+    document.getElementById('lore-dialog-title').textContent = CONFIG.hero.title;
+    document.getElementById('lore-dialog-text').textContent =
+      CONFIG.hero.lorePopupText || '';
 
     const toolbar = document.getElementById('author-toolbar');
     if (!showAuthorToolbar) {
@@ -460,10 +687,10 @@
     const label = document.getElementById('author-mode-label');
     const btn = document.getElementById('toggle-lock-mode');
     if (bypassDateLocks) {
-      label.textContent = 'Тест: открыты все 14 дней';
+      label.textContent = 'Тест: все 14 дней';
       btn.textContent = 'Замки';
     } else {
-      label.textContent = 'Режим по датам (замки вкл)';
+      label.textContent = 'По датам (замки вкл)';
       btn.textContent = 'Тест';
     }
   }
@@ -560,13 +787,17 @@
         .join(' ');
 
       const artSVG = day.art && TILE_ARTS[day.art] ? TILE_ARTS[day.art] : '';
+      const snowCapSVG = SNOWCAP_SVGS[day.id % SNOWCAP_SVGS.length];
 
       tile.innerHTML = `
-        <div class="bento-tile__photo" style="background-image:url('${CONFIG.puzzlePhoto || 'media/richard-main.jpg'}')"></div>
-        <span class="bento-tile__opened-num">${day.numLabel}</span>
-        <div class="bento-tile__cover">
-          <span class="bento-tile__num">${day.numLabel}</span>
-          ${artSVG ? `<div class="bento-tile__art" aria-hidden="true">${artSVG}</div>` : ''}
+        <div class="bento-tile__snowcap" aria-hidden="true">${snowCapSVG}</div>
+        <div class="bento-tile__inner">
+          <div class="bento-tile__photo" style="background-image:url('${CONFIG.puzzlePhoto || 'media/richard-main.jpg'}')"></div>
+          <span class="bento-tile__opened-num">${day.numLabel}</span>
+          <div class="bento-tile__cover">
+            <span class="bento-tile__num">${day.numLabel}</span>
+            ${artSVG ? `<div class="bento-tile__art" aria-hidden="true">${artSVG}</div>` : ''}
+          </div>
         </div>
       `;
 
@@ -1285,14 +1516,20 @@
     haptic('light');
   });
 
+  document.getElementById('weather-slider')?.addEventListener('input', (e) => {
+    applyWeatherStage(Number(e.target.value));
+  });
+
   document.getElementById('toggle-lock-mode')?.addEventListener('click', () => {
     bypassDateLocks = !bypassDateLocks;
     haptic('light');
+    if (!bypassDateLocks) {
+      applyWeatherStage(computeAutoWeatherStage());
+    }
     updateToolbarUI();
     renderGrid();
   });
 
-  // Кнопка теста для автора: сразу посмотреть весь собранный фото-пазл
   document.getElementById('preview-puzzle-btn')?.addEventListener('click', () => {
     if (openedIds.size < CONFIG.days.length) {
       CONFIG.days.forEach((d) => openedIds.add(d.id));
@@ -1324,7 +1561,6 @@
     const grid = document.getElementById('calendar-grid');
     grid?.classList.toggle('is-merged', isMergedView);
     updateProgressUI();
-    // Пересчитываем позицию после анимации схлопывания gap
     setTimeout(syncPuzzleSlices, 370);
   });
 
@@ -1335,6 +1571,7 @@
   window.addEventListener('resize', syncPuzzleSlices);
 
   hydrateHero();
+  applyWeatherStage(weatherStage);
   renderGrid();
   updateProgressUI();
   updateCountdown();

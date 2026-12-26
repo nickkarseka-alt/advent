@@ -18,38 +18,72 @@
   <!-- Telegram Mini App SDK -->
   <script id="tg-sdk" src="https://telegram.org/js/telegram-web-app.js" async></script>
 
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
-  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+  <!-- Морозная дымка по краям (усиливается к метели) -->
+  <div id="weather-frost" class="weather-frost" aria-hidden="true"></div>
 
   <div class="app-shell">
     <!-- Панель автора для теста (скроется при previewToolbar: false в content.js) -->
     <aside id="author-toolbar" class="author-toolbar" aria-label="Панель теста">
-      <span class="author-toolbar__label" id="author-mode-label">Тест: все дни доступны</span>
-      <div class="author-toolbar__actions">
-        <button type="button" id="toggle-lock-mode" class="toolbar-btn">Замки</button>
-        <button type="button" id="preview-puzzle-btn" class="toolbar-btn">Весь пазл</button>
-        <button type="button" id="reset-progress-btn" class="toolbar-btn toolbar-btn--ghost">Сброс</button>
+      <div class="author-toolbar__row">
+        <span class="author-toolbar__label" id="author-mode-label">Тест: все 14 дней</span>
+        <div class="author-toolbar__actions">
+          <button type="button" id="toggle-lock-mode" class="toolbar-btn">Замки</button>
+          <button type="button" id="preview-puzzle-btn" class="toolbar-btn">Весь пазл</button>
+          <button type="button" id="reset-progress-btn" class="toolbar-btn toolbar-btn--ghost">Сброс</button>
+        </div>
+      </div>
+      <div class="author-toolbar__row author-toolbar__row--weather">
+        <label for="weather-slider" class="author-toolbar__weather-lbl" id="weather-test-label">
+          Тест погоды: День 1 / 14
+        </label>
+        <input
+          type="range"
+          id="weather-slider"
+          class="mini-slider"
+          min="1"
+          max="14"
+          value="1"
+        >
       </div>
     </aside>
 
     <header class="header">
       <div class="header__top">
-        <span class="header__dates" id="hero-edition">28.12 — 10.01</span>
-        <div class="header__controls">
+        <div class="header__meta">
+          <span class="header__dates" id="hero-edition">28.12 — 10.01</span>
           <span class="header__progress" id="progress-counter">0 / 14</span>
-          <button type="button" id="sound-toggle" class="sound-btn" aria-pressed="false">
-            <span id="sound-label">♫ музло: выкл</span>
+        </div>
+
+        <!-- Кнопка звука + ползунок громкости -->
+        <div class="audio-bar">
+          <button type="button" id="sound-toggle" class="sound-btn" aria-pressed="false" aria-label="Включить или выключить музыку">
+            <span id="sound-label">♫</span>
           </button>
+          <input
+            type="range"
+            id="volume-slider"
+            class="mini-slider audio-bar__slider"
+            min="0"
+            max="100"
+            value="25"
+            aria-label="Громкость музыки"
+          >
         </div>
       </div>
 
-      <h1 class="header__title" id="hero-title">Макмафин епте погружаемся</h1>
+      <!-- Кликабельный заголовок с окном про погоду и тонус -->
+      <button type="button" id="hero-title-btn" class="header__title-btn" aria-haspopup="dialog">
+        <span id="hero-title">Макмафин епте погружаемся</span>
+        <span class="header__title-hint" aria-hidden="true">❄ жми</span>
+      </button>
+
       <p class="header__sub" id="hero-subtitle">Всего будет 14 дней всякого что пришло в голаву.</p>
     </header>
 
-    <!-- Мозаичная бенто-сетка 4x5 (14 дверей, под которыми собирается фото с Ричардом) -->
+    <!-- Мозаичная бенто-сетка 4x5 -->
     <main class="board-wrap" aria-label="Адвент-календарь">
       <div id="calendar-grid" class="bento-grid"></div>
 
@@ -62,13 +96,56 @@
     </main>
   </div>
 
+  <!-- Холст снега и метели поверх фона и блоков -->
+  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+
+  <!-- Нарастающие сугробы внизу экрана -->
+  <div id="snowdrifts" class="snowdrifts" aria-hidden="true">
+    <svg class="snowdrifts__svg" viewBox="0 0 440 90" preserveAspectRatio="none">
+      <path class="snowdrifts__back" d="M0,90 L0,46 Q75,20 155,44 T320,34 T440,48 L440,90 Z"/>
+      <path class="snowdrifts__mid" d="M0,90 L0,56 Q95,30 200,54 T385,40 L440,52 L440,90 Z"/>
+      <path class="snowdrifts__front" d="M0,90 L0,64 Q65,44 145,62 T305,50 T440,62 L440,90 Z"/>
+    </svg>
+  </div>
+
+  <!-- Окно по клику на заголовок «Макмафин епте погружаемся» -->
+  <dialog id="lore-dialog" class="day-dialog lore-dialog" closedby="any" aria-labelledby="lore-dialog-title">
+    <div class="day-dialog__frame">
+      <header class="day-dialog__header">
+        <div class="day-dialog__meta">
+          <span class="day-dialog__num" id="lore-stage-badge">ДЕНЬ 1 / 14</span>
+          <span class="day-dialog__date" id="lore-stage-name">Лёгкий снежок</span>
+        </div>
+        <button type="button" id="lore-close-btn" class="day-dialog__close" aria-label="Закрыть">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </header>
+
+      <div class="day-dialog__title-wrap">
+        <h1 class="day-dialog__title" id="lore-dialog-title">Макмафин епте погружаемся</h1>
+      </div>
+
+      <div class="day-dialog__body">
+        <div class="weather-meter" id="lore-weather-meter" aria-hidden="true"></div>
+        <div class="card-box lore-box">
+          <p id="lore-dialog-text"></p>
+        </div>
+        <div style="margin-top:14px">
+          <button type="button" id="lore-ok-btn" class="btn-primary">Поняла, погружаемся</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Модальное окно дня -->
   <dialog id="day-dialog" class="day-dialog" closedby="any" aria-labelledby="dialog-title">
     <div class="day-dialog__frame">
       <header class="day-dialog__header">
         <div class="day-dialog__meta">
           <span class="day-dialog__num" id="dialog-num">28.12</span>
-          <span class="day-dialog__date" id="dialog-date">День 1 из 14</span>
+          <span class="day-dialog__date" id="dialog-date">28 декабря</span>
         </div>
         <button type="button" id="dialog-close-btn" class="day-dialog__close" aria-label="Закрыть">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -88,7 +165,7 @@
 
   <div id="noir-toast" class="noir-toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="content.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="content.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
