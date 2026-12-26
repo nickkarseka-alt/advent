@@ -558,7 +558,7 @@
   let weatherStage = computeAutoWeatherStage();
   let shakeGeneration = 1;
   let accumProgress = 0;
-  let whisperNotifiedForCycle = false;
+  let whisperShownThisSession = false;
   const shakeBursts = [];
 
   // Длительность наметания: +1 секунда с каждым днём (День 1 = 2с, День 2 = 3с ... День 14 = 15с)
@@ -652,9 +652,9 @@
       prof.tile.style.setProperty('--tile-snow', curved.toFixed(3));
     }
 
-    // Когда снег полностью насыпался — аккуратно показываем подсказку потрясти телефон
-    if (accumProgress >= 1 && !whisperNotifiedForCycle) {
-      whisperNotifiedForCycle = true;
+    // Когда снег полностью насыпался — аккуратно показываем подсказку потрясти телефон (только 1 раз за сессию)
+    if (accumProgress >= 1 && !whisperShownThisSession) {
+      whisperShownThisSession = true;
       setShakeWhisperVisible(true);
       haptic('light');
     }
@@ -700,7 +700,6 @@
 
     // Сбрасываем накопленный снег в 0, прячем подсказку и генерируем НОВУЮ форму для следующего наметания
     accumProgress = 0;
-    whisperNotifiedForCycle = false;
     setShakeWhisperVisible(false);
     shakeGeneration += 1;
     rebuildProceduralSnowDOM();
@@ -718,7 +717,6 @@
 
     if (resetAccum) {
       accumProgress = 0;
-      whisperNotifiedForCycle = false;
       setShakeWhisperVisible(false);
     }
 
@@ -2163,57 +2161,96 @@
   });
 
   // ==========================================================================
-  // Детектор встряхивания телефона (нативный Telegram Accelerometer + Web DeviceMotion)
+  // Детектор встряхивания телефона (единый источник + фильтр гравитации, без ложных срабатываний)
   // ==========================================================================
   (() => {
-    let prevX = null;
-    let prevY = null;
-    let prevZ = null;
-    let joltCount = 0;
-    let firstJoltAt = 0;
+    let tgAccelStarted = false;
+    let tgAccelActive = false;
+
+    let gx = 0;
+    let gy = 0;
+    let gz = 0;
+    let warmupCount = 0;
+
+    let peakCount = 0;
+    let firstPeakAt = 0;
+    let lastPeakAt = 0;
     let lastShakeTriggeredAt = 0;
+
+    const ALPHA = 0.85;
 
     function processAccelSample(x, y, z) {
       if (x == null || y == null || z == null) return;
-      if (prevX !== null) {
-        const delta = Math.hypot(x - prevX, y - prevY, z - prevZ);
-        const now = Date.now();
-        // Чувствительный фильтр резкого рывка без ложных срабатываний от обычного наклона
-        if (delta > 6.8 && now - lastShakeTriggeredAt > 950) {
-          if (now - firstJoltAt > 600) {
-            joltCount = 1;
-            firstJoltAt = now;
-          } else {
-            joltCount += 1;
-          }
-          if (joltCount >= 2 && accumProgress > 0.08) {
-            joltCount = 0;
-            lastShakeTriggeredAt = now;
-            shakeOffSnow();
-          }
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+
+      if (warmupCount < 3) {
+        if (warmupCount === 0) {
+          gx = x;
+          gy = y;
+          gz = z;
+        } else {
+          gx = ALPHA * gx + (1 - ALPHA) * x;
+          gy = ALPHA * gy + (1 - ALPHA) * y;
+          gz = ALPHA * gz + (1 - ALPHA) * z;
+        }
+        warmupCount += 1;
+        return;
+      }
+
+      gx = ALPHA * gx + (1 - ALPHA) * x;
+      gy = ALPHA * gy + (1 - ALPHA) * y;
+      gz = ALPHA * gz + (1 - ALPHA) * z;
+
+      const gravMag = Math.hypot(gx, gy, gz);
+      const unitScale = gravMag >= 0.5 && gravMag <= 2.0 ? 9.81 : 1;
+      const linearMag = Math.hypot(x - gx, y - gy, z - gz) * unitScale;
+
+      if (dialog?.open || loreDialog?.open) return;
+      if (accumProgress <= 0.15) return;
+
+      const now = Date.now();
+      if (now - lastShakeTriggeredAt < 1800) return;
+
+      if (linearMag > 11.5 && now - lastPeakAt >= 85) {
+        if (peakCount === 0 || now - firstPeakAt > 750) {
+          peakCount = 1;
+          firstPeakAt = now;
+        } else {
+          peakCount += 1;
+        }
+        lastPeakAt = now;
+
+        if (peakCount >= 3) {
+          peakCount = 0;
+          warmupCount = 0;
+          lastShakeTriggeredAt = now;
+          shakeOffSnow();
         }
       }
-      prevX = x;
-      prevY = y;
-      prevZ = z;
     }
 
-    // 1. Нативный акселерометр Telegram Mini App (работает и на iPhone, и на Android без попапов Safari!)
+    // 1. Нативный акселерометр Telegram Mini App (приоритетный источник)
     function startTgAccelerometer() {
+      if (tgAccelStarted) return;
       const accel = window.Telegram?.WebApp?.Accelerometer;
       if (!accel) return;
       try {
+        tgAccelStarted = true;
         accel.start?.({ refresh_rate: 60 });
         window.Telegram?.WebApp?.onEvent?.('accelerometerChanged', () => {
+          tgAccelActive = true;
           processAccelSample(accel.x, accel.y, accel.z);
         });
-      } catch (_) {}
+      } catch (_) {
+        tgAccelStarted = false;
+      }
     }
     startTgAccelerometer();
     document.getElementById('tg-sdk')?.addEventListener('load', startTgAccelerometer, { once: true });
 
-    // 2. Стандартный Web DeviceMotion + авто-запрос разрешения iOS Safari при первом тапе
+    // 2. Фоллбэк Web DeviceMotion (не смешивается с Telegram Accelerometer!)
     window.addEventListener('devicemotion', (e) => {
+      if (tgAccelActive) return;
       const acc = e.accelerationIncludingGravity || e.acceleration;
       if (!acc) return;
       processAccelSample(acc.x, acc.y, acc.z);
