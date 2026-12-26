@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#060607">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>Адвент · Макмафя · 28.12 — 10.01</title>
+
+  <!-- Чистый минималистичный шрифт без засечек -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- Telegram Mini App SDK -->
+  <script id="tg-sdk" src="https://telegram.org/js/telegram-web-app.js" async></script>
+
+  <link rel="stylesheet" href="styles.css?v=4">
+</head>
+<body>
+  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <!-- Панель автора для теста (скроется при previewToolbar: false в content.js) -->
+    <aside id="author-toolbar" class="author-toolbar" aria-label="Панель теста">
+      <span class="author-toolbar__label" id="author-mode-label">Тест: все дни доступны</span>
+      <div class="author-toolbar__actions">
+        <button type="button" id="toggle-lock-mode" class="toolbar-btn">Замки</button>
+        <button type="button" id="preview-puzzle-btn" class="toolbar-btn">Весь пазл</button>
+        <button type="button" id="reset-progress-btn" class="toolbar-btn toolbar-btn--ghost">Сброс</button>
+      </div>
+    </aside>
+
+    <header class="header">
+      <div class="header__top">
+        <span class="header__dates" id="hero-edition">28.12 — 10.01</span>
+        <div class="header__controls">
+          <span class="header__progress" id="progress-counter">0 / 14</span>
+          <button type="button" id="sound-toggle" class="sound-btn" aria-pressed="false">
+            <span id="sound-label">звук: выкл</span>
+          </button>
+        </div>
+      </div>
+
+      <h1 class="header__title" id="hero-title">ADVENT</h1>
+      <p class="header__sub" id="hero-subtitle">для Макмафи · 14 дней под контролем Ричарда</p>
+    </header>
+
+    <!-- Мозаичная бенто-сетка 4x5 (14 дверей, под которыми собирается фото с Ричардом) -->
+    <main class="board-wrap" aria-label="Адвент-календарь">
+      <div id="calendar-grid" class="bento-grid"></div>
+
+      <div class="board-footer">
+        <span id="countdown-text" class="board-footer__timer">следующий день через 00:00:00</span>
+        <button type="button" id="merge-photo-btn" class="merge-btn" hidden>
+          Показать фото целиком
+        </button>
+      </div>
+    </main>
+  </div>
+
+  <!-- Модальное окно дня -->
+  <dialog id="day-dialog" class="day-dialog" closedby="any" aria-labelledby="dialog-title">
+    <div class="day-dialog__frame">
+      <header class="day-dialog__header">
+        <div class="day-dialog__meta">
+          <span class="day-dialog__num" id="dialog-num">28.12</span>
+          <span class="day-dialog__date" id="dialog-date">День 1 из 14</span>
+        </div>
+        <button type="button" id="dialog-close-btn" class="day-dialog__close" aria-label="Закрыть">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </header>
+
+      <div class="day-dialog__title-wrap">
+        <h1 class="day-dialog__title" id="dialog-title">Заголовок</h1>
+        <p class="day-dialog__tagline" id="dialog-tagline"></p>
+      </div>
+
+      <div id="dialog-body" class="day-dialog__body"></div>
+    </div>
+  </dialog>
+
+  <div id="noir-toast" class="noir-toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="content.js?v=4"></script>
+  <script src="app.js?v=4"></script>
+</body>
+</html>

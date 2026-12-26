@@ -1,0 +1,986 @@
+:root {
+  --bg: #070708;
+  --surface: #111113;
+  --surface-elevated: #17171a;
+
+  --border: #232327;
+  --border-strong: #34343a;
+
+  --white: #f2f2f4;
+  --off-white: #e3e3e7;
+  --grey: #8d8d95;
+  --grey-dim: #5c5c64;
+
+  /* Глубокий меланхоличный бордовый */
+  --burgundy: #6e121f;
+  --burgundy-bright: #8f1829;
+  --burgundy-tint: rgba(110, 18, 31, 0.22);
+
+  /* 4 контрастных оттенка плиток в рамках чёрно-бордово-белой палитры */
+  --tile-black: #131316;
+  --tile-ash: #27272c;
+  --tile-burgundy: #6e121f;
+  --tile-white: #e5e5e9;
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  --radius-tile: 7px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background-color: var(--bg);
+  color: var(--white);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background-color: var(--bg);
+  background-image: radial-gradient(circle at 50% 0%, rgba(110, 18, 31, 0.2), transparent 62%);
+  color: var(--white);
+  overflow-x: hidden;
+}
+
+#snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.app-shell {
+  position: relative;
+  z-index: 2;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: max(12px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+}
+
+/* Компактная панель автора */
+.author-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 9px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  background: #0e0e10;
+  border: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--grey);
+}
+
+.author-toolbar__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.author-toolbar__actions {
+  display: flex;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.toolbar-btn {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: #18181c;
+  color: var(--white);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.toolbar-btn:hover {
+  background: #222228;
+}
+
+.toolbar-btn--ghost {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--grey);
+}
+
+/* Минималистичная шапка */
+.header {
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.header__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.header__dates {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--grey);
+  letter-spacing: 0.04em;
+}
+
+.header__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.header__progress {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--white);
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.sound-btn {
+  appearance: none;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--grey);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.sound-btn[aria-pressed="true"] {
+  border-color: var(--burgundy-bright);
+  background: var(--burgundy);
+  color: var(--white);
+}
+
+.header__title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  color: var(--white);
+}
+
+.header__sub {
+  margin: 6px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: var(--grey);
+}
+
+/* ==========================================================================
+   Мозаичная бенто-сетка 4x5 (ровно по референсу, 14 ячеек, пропорция 3:4 под фото)
+   ========================================================================== */
+.board-wrap {
+  width: 100%;
+}
+
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(5, 1fr);
+  gap: 7px;
+  width: min(100%, 380px);
+  margin: 0 auto;
+  aspect-ratio: 3 / 4;
+  transition: gap 0.35s ease;
+}
+
+@media (max-height: 700px) {
+  .bento-grid {
+    width: min(100%, 315px);
+  }
+}
+
+/* Режим склеенного пазла без зазоров, когда открыты все 14 дней */
+.bento-grid.is-merged {
+  gap: 0;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+}
+
+.bento-grid.is-merged .bento-tile {
+  border-radius: 0;
+  border-color: transparent;
+}
+
+.bento-grid.is-merged .bento-tile__opened-num {
+  opacity: 0;
+}
+
+.bento-tile {
+  position: relative;
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: var(--radius-tile);
+  padding: 0;
+  cursor: pointer;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bento-tile:hover {
+    transform: scale(0.988);
+  }
+  .bento-tile:active {
+    transform: scale(0.965);
+  }
+}
+
+.bento-tile.is-shaking {
+  animation: tile-shake 0.35s ease;
+}
+
+@keyframes tile-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-3px); }
+}
+
+/* Цветовые темы закрытых дверок */
+.bento-tile[data-tone="black"] .bento-tile__cover {
+  background-color: var(--tile-black);
+  color: var(--white);
+}
+
+.bento-tile[data-tone="ash"] .bento-tile__cover {
+  background-color: var(--tile-ash);
+  color: var(--white);
+}
+
+.bento-tile[data-tone="burgundy"] .bento-tile__cover {
+  background-color: var(--tile-burgundy);
+  color: var(--white);
+}
+
+.bento-tile[data-tone="white"] .bento-tile__cover {
+  background-color: var(--tile-white);
+  color: #0b0b0d;
+}
+
+/* Подсветка доступных сегодня, но ещё не открытых дней (в реальном режиме по датам) */
+.bento-tile.is-today:not(.is-opened) {
+  border-color: #d4263e;
+  box-shadow: 0 0 0 1px rgba(212, 38, 62, 0.5);
+}
+
+/* Слой фрагмента фотографии Макмафи и Ричарда (под дверцей) */
+.bento-tile__photo {
+  position: absolute;
+  inset: 0;
+  background-image: url('media/richard-main.jpg');
+  background-repeat: no-repeat;
+  background-size: var(--bg-w, 360px) var(--bg-h, 480px);
+  background-position: var(--bg-x, 0px) var(--bg-y, 0px);
+}
+
+/* Маленький номерок поверх открытого кусочка пазла */
+.bento-tile__opened-num {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  z-index: 2;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(7, 7, 8, 0.62);
+  color: rgba(255, 255, 255, 0.88);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+
+/* Закрытая крышка дверцы */
+.bento-tile__cover {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: left center;
+}
+
+/* Для высоких/широких карточек с иллюстрацией сдвигаем число чуть аккуратнее */
+.bento-tile[data-has-art="top-num"] .bento-tile__cover {
+  justify-content: flex-start;
+  padding-top: 13px;
+}
+
+.bento-tile[data-has-art="left-num"] .bento-tile__cover {
+  align-items: flex-start;
+  padding-left: 16px;
+}
+
+.bento-tile__num {
+  position: relative;
+  z-index: 2;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.bento-tile__art {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+/* Открытое состояние ячейки: дверца уходит, открывая кусочек фото с Ричардом */
+.bento-tile.is-opened .bento-tile__cover {
+  opacity: 0;
+  transform: perspective(500px) rotateY(-65deg);
+  pointer-events: none;
+}
+
+.bento-tile.is-opened .bento-tile__opened-num {
+  opacity: 1;
+}
+
+.bento-tile.is-opened {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* Нижняя строка под доской */
+.board-footer {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.board-footer__timer {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--grey-dim);
+}
+
+.merge-btn {
+  appearance: none;
+  padding: 5px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--burgundy-bright);
+  background: var(--burgundy);
+  color: var(--white);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   Модальное окно дня <dialog>
+   ========================================================================== */
+dialog.day-dialog {
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: #0c0c0e;
+  color: var(--white);
+  width: min(92vw, 410px);
+  max-height: min(86dvh, 700px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.92);
+
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.day-dialog {
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+dialog.day-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.day-dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0);
+  backdrop-filter: blur(0px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.day-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.day-dialog[open]:where(:not([data-closing])) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(10px) scale(0.98);
+    }
+  }
+}
+
+dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgba(0, 0, 0, 0.82);
+  backdrop-filter: blur(4px);
+
+  @starting-style {
+    background-color: rgba(0, 0, 0, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.day-dialog,
+  dialog.day-dialog::backdrop {
+    transition-duration: 0.1s;
+  }
+}
+
+.day-dialog__frame {
+  display: flex;
+  flex-direction: column;
+  max-height: min(86dvh, 700px);
+  padding: 16px 16px 18px;
+}
+
+.day-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.day-dialog__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.day-dialog__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--burgundy);
+  color: var(--white);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.day-dialog__date {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--grey);
+}
+
+.day-dialog__close {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--grey);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.day-dialog__close:hover {
+  color: var(--white);
+  border-color: var(--border-strong);
+}
+
+.day-dialog__title-wrap {
+  margin: 14px 0 12px;
+}
+
+.day-dialog__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: var(--white);
+}
+
+.day-dialog__tagline {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--grey);
+}
+
+.day-dialog__body {
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #d4d4d8;
+}
+
+/* Внутренние блоки модалок */
+.btn-primary {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--burgundy-bright);
+  background: var(--burgundy);
+  color: var(--white);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.btn-primary:hover {
+  background: var(--burgundy-bright);
+}
+
+.btn-secondary {
+  background: var(--surface-elevated);
+  border-color: var(--border-strong);
+}
+
+.card-box {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--white);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.card-box p {
+  margin: 0 0 10px;
+}
+
+.card-box p:last-child {
+  margin-bottom: 0;
+}
+
+.meme-img {
+  display: block;
+  width: 100%;
+  max-height: 250px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.signature {
+  margin-top: 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--grey);
+}
+
+/* Скретч-карта и Купон */
+.scratch-wrap {
+  position: relative;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  min-height: 184px;
+  user-select: none;
+}
+
+.coupon-card {
+  padding: 18px 16px;
+  background:
+    linear-gradient(145deg, rgba(110, 18, 31, 0.28), transparent 65%),
+    var(--surface);
+  border: 1px solid var(--burgundy-bright);
+  border-radius: var(--radius-md);
+}
+
+.coupon-card__badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--burgundy);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--white);
+  margin-bottom: 10px;
+}
+
+.coupon-card__title {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--white);
+}
+
+.coupon-card__desc {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  color: #c8c8d0;
+}
+
+.coupon-card__code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--grey);
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.scratch-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: none;
+  transition: opacity 0.4s ease;
+}
+
+/* Видео */
+.cinema-frame {
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #080809;
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.cinema-strip {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--grey);
+  border-bottom: 1px solid var(--border);
+}
+
+.cinema-strip__rec {
+  color: var(--burgundy-bright);
+}
+
+.cinema-video {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  background: #050505;
+}
+
+.cinema-placeholder {
+  padding: 28px 16px;
+  text-align: center;
+}
+
+/* Салюты */
+.fireworks-box {
+  position: relative;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #070708;
+  height: 185px;
+  margin-bottom: 12px;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+.fireworks-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.fireworks-hint {
+  position: absolute;
+  bottom: 8px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--grey);
+  pointer-events: none;
+}
+
+/* 3 переворачиваемые карточки */
+.tarot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tarot-card {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+  height: 132px;
+  perspective: 700px;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+
+.tarot-card__inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tarot-card.is-flipped .tarot-card__inner {
+  transform: rotateY(180deg);
+}
+
+.tarot-card__face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  border-radius: 6px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+}
+
+.tarot-card__back {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--white);
+}
+
+.tarot-card__front {
+  transform: rotateY(180deg);
+  background:
+    linear-gradient(160deg, rgba(110, 18, 31, 0.35), transparent 70%),
+    var(--surface-elevated);
+  border: 1px solid var(--burgundy-bright);
+  color: var(--white);
+}
+
+.tarot-card__num {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--grey);
+}
+
+.tarot-card__name {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* Мини-игра */
+.minigame-hud {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--white);
+  margin-bottom: 8px;
+}
+
+.minigame-canvas {
+  display: block;
+  width: 100%;
+  height: 215px;
+  border-radius: var(--radius-md);
+  background: #080809;
+  border: 1px solid var(--border);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+/* Квиз */
+.quiz-step {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--burgundy-bright);
+  margin-bottom: 6px;
+}
+
+.quiz-question {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--white);
+  margin: 0 0 12px;
+}
+
+.quiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quiz-opt {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--white);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.quiz-opt:hover {
+  border-color: var(--burgundy-bright);
+}
+
+.verdict-tag {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 4px;
+  background: var(--burgundy);
+  color: var(--white);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  margin-bottom: 8px;
+}
+
+/* Винил */
+.vinyl-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.vinyl-disc {
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at center, #050505 0 6px, var(--burgundy) 7px 23px, #26262a 23px 24px, #111113 25px 100%);
+  border: 1px solid var(--border-strong);
+}
+
+.vinyl-disc.is-spinning {
+  animation: spin-vinyl 4.5s linear infinite;
+}
+
+@keyframes spin-vinyl {
+  to { transform: rotate(360deg); }
+}
+
+.track-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.track-item {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--white);
+  font-family: var(--font-sans);
+  cursor: pointer;
+}
+
+.track-item.is-active {
+  border-color: var(--burgundy-bright);
+  background: var(--burgundy-tint);
+}
+
+.track-item__title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.track-item__artist {
+  font-size: 12px;
+  color: var(--grey);
+}
+
+.track-item__note {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: #c4c4cc;
+}
+
+/* Тост */
+.noir-toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 50;
+  max-width: min(90vw, 360px);
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: #121215;
+  border: 1px solid var(--burgundy-bright);
+  color: var(--white);
+  font-size: 12.5px;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.88);
+}
