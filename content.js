@@ -56,6 +56,7 @@ window.ADVENT_CONFIG = {
       numLabel: "28",
       shortDate: "28.12",
       dateLabel: "28 декабря",
+      lockedMessage: "",
       gridArea: "1 / 4 / 2 / 5", // правый верхний угол (1x1)
       tone: "ash",
       art: "",
@@ -78,6 +79,7 @@ window.ADVENT_CONFIG = {
       numLabel: "29",
       shortDate: "29.12",
       dateLabel: "29 декабря",
+      lockedMessage: "Ричард осуждающе смотрит на тебя, зачем ты так.",
       gridArea: "4 / 1 / 5 / 2", // слева внизу (1x1 — тёмная кофта и край усов)
       tone: "black",
       art: "",
@@ -111,6 +113,7 @@ window.ADVENT_CONFIG = {
       numLabel: "30",
       shortDate: "30.12",
       dateLabel: "30 декабря",
+      lockedMessage: "РАНО!!",
       gridArea: "2 / 4 / 3 / 5", // справа (1x1 — край пряди волос)
       tone: "white",
       art: "",
@@ -133,6 +136,7 @@ window.ADVENT_CONFIG = {
       numLabel: "31",
       shortDate: "31.12",
       dateLabel: "31 декабря",
+      lockedMessage: "Ричард легла и пока заняла эту клетку, откроется 31 декабря.",
       gridArea: "1 / 2 / 2 / 4", // верх по центру (2x1 — макушка!)
       tone: "burgundy",
       art: "cat-peeking",
@@ -157,6 +161,7 @@ window.ADVENT_CONFIG = {
       numLabel: "01",
       shortDate: "01.01",
       dateLabel: "1 января",
+      lockedMessage: "Куда жмешь блять!",
       gridArea: "5 / 4 / 6 / 5", // правый нижний угол (1x1 — рыже-белая щека Ричарда!)
       tone: "ash",
       art: "",
@@ -194,6 +199,7 @@ window.ADVENT_CONFIG = {
       numLabel: "02",
       shortDate: "02.01",
       dateLabel: "2 января",
+      lockedMessage: "Риче не нравится, что ты сюда жмешь раньше времени...",
       gridArea: "1 / 1 / 2 / 2", // левый верхний угол (1x1)
       tone: "black",
       art: "",
@@ -218,6 +224,7 @@ window.ADVENT_CONFIG = {
       numLabel: "03",
       shortDate: "03.01",
       dateLabel: "3 января",
+      lockedMessage: "Ты слишком торопишь события",
       gridArea: "3 / 4 / 5 / 5", // правая вертикальная (1x2 — открывается ухо Ричарда!)
       tone: "black",
       art: "paws",
@@ -242,6 +249,7 @@ window.ADVENT_CONFIG = {
       numLabel: "04",
       shortDate: "04.01",
       dateLabel: "4 января",
+      lockedMessage: "тебе все и сразу подавай?!",
       gridArea: "2 / 1 / 4 / 2", // левая вертикальная (1x2)
       tone: "white",
       art: "pine-tree",
@@ -278,6 +286,7 @@ window.ADVENT_CONFIG = {
       numLabel: "05",
       shortDate: "05.01",
       dateLabel: "5 января",
+      lockedMessage: "Я чето жмакаю и не открывается...",
       gridArea: "5 / 1 / 6 / 3", // левый низ (2x1 — пушистый подбородок Ричарда!)
       tone: "white",
       art: "",
@@ -315,6 +324,7 @@ window.ADVENT_CONFIG = {
       numLabel: "06",
       shortDate: "06.01",
       dateLabel: "6 января",
+      lockedMessage: "За столько дней так и не поняла...",
       gridArea: "3 / 3 / 4 / 4", // центр справа (1x1)
       tone: "ash",
       art: "",
@@ -339,6 +349,7 @@ window.ADVENT_CONFIG = {
       numLabel: "07",
       shortDate: "07.01",
       dateLabel: "7 января",
+      lockedMessage: "Ну внатуре хватит))",
       gridArea: "4 / 2 / 5 / 3", // (1x1 — закрытый довольный глаз Ричарда!)
       tone: "ash",
       art: "",
@@ -361,6 +372,7 @@ window.ADVENT_CONFIG = {
       numLabel: "08",
       shortDate: "08.01",
       dateLabel: "8 января",
+      lockedMessage: "ты шо на приколе?)",
       gridArea: "3 / 2 / 4 / 3", // центр (1x1 — губы/подбородок Макмафи)
       tone: "burgundy",
       art: "",
@@ -384,6 +396,7 @@ window.ADVENT_CONFIG = {
       numLabel: "09",
       shortDate: "09.01",
       dateLabel: "9 января",
+      lockedMessage: "это пиздец))",
       gridArea: "2 / 2 / 3 / 4", // центр верх (2x1 — глаза Макмафи!)
       tone: "black",
       art: "santa-cap",
@@ -405,6 +418,7 @@ window.ADVENT_CONFIG = {
       numLabel: "10",
       shortDate: "10.01",
       dateLabel: "10 января",
+      lockedMessage: "ну хоть тут уже дождись финала БЛЯЯЯТь!!",
       gridArea: "4 / 3 / 6 / 4", // вертикальная 1x2 внизу — РОЗОВЫЙ НОС РИЧАРДА (финальный пазл!)
       tone: "burgundy",
       art: "cat-nose-card",

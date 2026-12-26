@@ -1242,10 +1242,11 @@
       tileEl.classList.remove('is-shaking');
       void tileEl.offsetWidth;
       tileEl.classList.add('is-shaking');
-      const tpl =
-        CONFIG.lockedMessages[day.id % CONFIG.lockedMessages.length] ||
-        'Откроется {date}.';
-      showToast(tpl.replace('{date}', day.dateLabel));
+      const msg =
+        typeof day.lockedMessage === 'string'
+          ? day.lockedMessage
+          : (CONFIG.lockedMessages[day.id % CONFIG.lockedMessages.length] || 'Откроется {date}.').replace('{date}', day.dateLabel);
+      if (msg) showToast(msg);
       return;
     }
 

@@ -699,6 +699,20 @@ body {
   border-color: rgba(255, 255, 255, 0.16);
 }
 
+.bento-grid.is-merged .bento-tile .bento-tile__inner,
+.bento-grid.is-merged .bento-tile.is-opened .bento-tile__inner {
+  border-radius: 0;
+  border: none;
+}
+
+.bento-grid.is-merged .bento-tile .bento-tile__opened-num,
+.bento-grid.is-merged .bento-tile.is-opened .bento-tile__opened-num,
+.bento-grid.is-merged .bento-tile .bento-tile__snowcap,
+.bento-grid.is-merged .bento-tile .bento-tile__snowcorner,
+.bento-grid.is-merged .bento-tile .bento-tile__flecks {
+  opacity: 0;
+}
+
 /* Нижняя строка под доской */
 .board-footer {
   margin-top: 10px;
