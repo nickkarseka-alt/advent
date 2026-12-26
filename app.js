@@ -757,30 +757,28 @@
     resize();
     window.addEventListener('resize', resize);
 
-    const MAX_FLAKES = reducedMotion ? 55 : 320;
+    const MAX_FLAKES = reducedMotion ? 55 : 300;
+    // Каждая снежинка летит строго по своему постоянному вектору в ОДНОМ направлении (без виляний и смен угла!)
     const flakes = Array.from({ length: MAX_FLAKES }, (_, i) => {
       const depth = 0.35 + Math.random() * 0.65;
+      const angleOffset = (Math.random() - 0.5) * 0.07; // крошечный разброс угла между снежинками, но сам угол неизменен
+      const rawDx = 0.14 + angleOffset; // лёгкий постоянный наклон
+      const rawDy = 1.0;
+      const len = Math.hypot(rawDx, rawDy);
       return {
         x: Math.random() * (w || 400),
         y: Math.random() * (h || 700),
         depth,
-        r: (0.65 + Math.random() * 1.35) * (0.55 + depth * 0.55),
-        phaseA: Math.random() * Math.PI * 2,
-        freqA: 0.4 + Math.random() * 0.7,
-        phaseB: Math.random() * Math.PI * 2,
-        freqB: 0.22 + Math.random() * 0.45,
-        personalDrift: (Math.random() - 0.5) * 0.5,
-        vx: 0,
-        vy: 0.45 * depth,
-        alpha: (0.15 + Math.random() * 0.38) * (0.5 + depth * 0.5),
+        dirX: rawDx / len,
+        dirY: rawDy / len,
+        speedMul: 0.52 + depth * 0.72,
+        r: (0.7 + Math.random() * 1.45) * (0.55 + depth * 0.55),
+        alpha: (0.18 + Math.random() * 0.42) * (0.5 + depth * 0.5),
         vis: i < 28 ? 1 : 0
       };
     });
 
     let smoothT = (weatherStage - 1) / 13;
-    let smoothWind = smoothT * 1.8;
-    let windPhase1 = Math.random() * Math.PI * 2;
-    let windPhase2 = Math.random() * Math.PI * 2;
     let lastTime = performance.now();
     let cssSyncAcc = 0;
 
@@ -802,18 +800,13 @@
         }
       }
 
+      // Очень плавное перетекание плотности и скорости (направление НЕ меняется вообще!)
       const targetT = (weatherStage - 1) / 13;
-      smoothT += (targetT - smoothT) * (1 - Math.exp(-dt * 2.0));
+      smoothT += (targetT - smoothT) * (1 - Math.exp(-dt * 1.15));
 
-      windPhase1 += dt * 0.22;
-      windPhase2 += dt * 0.13;
-      const slowBreeze = Math.sin(windPhase1) * 0.55 + Math.cos(windPhase2) * 0.45;
-      const targetWind = smoothT * 1.85 + slowBreeze * (0.08 + smoothT * 0.65);
-      smoothWind += (targetWind - smoothWind) * (1 - Math.exp(-dt * 1.4));
-
-      const activeCount = Math.round(26 + smoothT * (MAX_FLAKES - 26));
-      const flakeInertia = 1 - Math.exp(-dt * 2.8);
-      const fadeStep = dt * 1.6;
+      const activeCount = Math.round(28 + smoothT * (MAX_FLAKES - 28));
+      const baseSpeed = 0.65 + smoothT * 1.65;
+      const fadeStep = dt * 0.85;
 
       for (let i = 0; i < MAX_FLAKES; i++) {
         const f = flakes[i];
@@ -826,50 +819,24 @@
         if (f.vis <= 0.005) continue;
 
         if (!reducedMotion) {
-          f.phaseA += dt * f.freqA;
-          f.phaseB += dt * f.freqB;
+          const spd = baseSpeed * f.speedMul * step60;
+          f.x += f.dirX * spd;
+          f.y += f.dirY * spd;
 
-          const sway = Math.sin(f.phaseA) * 0.26 + Math.cos(f.phaseB) * 0.17;
-          const desiredVy = (0.42 + smoothT * 2.35) * (0.52 + f.depth * 0.68);
-          const desiredVx =
-            (smoothWind + f.personalDrift * (0.45 + smoothT * 0.75)) *
-              (0.48 + f.depth * 0.72) +
-            sway;
-
-          f.vx += (desiredVx - f.vx) * flakeInertia;
-          f.vy += (desiredVy - f.vy) * flakeInertia;
-
-          f.x += f.vx * step60;
-          f.y += f.vy * step60;
-
-          if (f.y > h + 14) {
-            f.y = -12;
-            f.x = Math.random() * (w + 80) - 40;
+          if (f.y > h + 12) {
+            f.y = -10;
+            f.x = Math.random() * (w + 60) - 40;
           }
-          if (f.x > w + 20) f.x = -16;
-          if (f.x < -20) f.x = w + 16;
+          if (f.x > w + 14) {
+            f.x = -10;
+          }
         }
 
-        const finalAlpha = Math.min(0.82, (f.alpha + smoothT * 0.12) * f.vis);
-        const speed = Math.hypot(f.vx, f.vy);
-        const stretch = Math.max(0, (speed - 1.65) * 1.4);
-
-        if (stretch > 0.2 && !reducedMotion) {
-          const dx = (f.vx / speed) * stretch * f.r;
-          const dy = (f.vy / speed) * stretch * f.r;
-          ctx.strokeStyle = `rgba(242, 243, 248, ${finalAlpha})`;
-          ctx.lineWidth = f.r * 1.85;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(f.x, f.y);
-          ctx.lineTo(f.x - dx, f.y - dy);
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = `rgba(242, 243, 248, ${finalAlpha})`;
-          ctx.beginPath();
-          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        const finalAlpha = Math.min(0.85, (f.alpha + smoothT * 0.1) * f.vis);
+        ctx.fillStyle = `rgba(242, 243, 248, ${finalAlpha})`;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       // Отрисовка осыпающихся хлопьев снега после нажатия «Стряхнуть снег»
