@@ -1295,6 +1295,7 @@
   const DAY_RENDERERS = {
     'quiz-video'(day, container) {
       const p = day.payload;
+      const keepCardMusic = Boolean(p.muteVideoKeepMusic);
       let revealTimer = null;
 
       container.innerHTML = `
@@ -1315,9 +1316,7 @@
             id="qv-video"
             class="cinema-video"
             src="${encodeURI(p.videoSrc)}"
-            controls
-            playsinline
-            preload="metadata"
+            ${keepCardMusic ? 'muted loop playsinline controls preload="auto"' : 'controls playsinline preload="metadata"'}
           ></video>
         </div>
       `;
@@ -1326,9 +1325,17 @@
       const videoWrap = container.querySelector('#qv-video-wrap');
       const video = container.querySelector('#qv-video');
 
-      video?.addEventListener('play', () => DailyMusic.setVideoPlaying(true));
-      video?.addEventListener('pause', () => DailyMusic.setVideoPlaying(false));
-      video?.addEventListener('ended', () => DailyMusic.setVideoPlaying(false));
+      if (video && keepCardMusic) {
+        video.muted = true;
+        video.defaultMuted = true;
+        video.addEventListener('volumechange', () => {
+          if (!video.muted) video.muted = true;
+        });
+      } else {
+        video?.addEventListener('play', () => DailyMusic.setVideoPlaying(true));
+        video?.addEventListener('pause', () => DailyMusic.setVideoPlaying(false));
+        video?.addEventListener('ended', () => DailyMusic.setVideoPlaying(false));
+      }
 
       container.querySelectorAll('.quiz-opt').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1353,6 +1360,9 @@
             if (videoWrap) {
               videoWrap.hidden = false;
               videoWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              if (p.autoPlayVideo && video) {
+                video.play().catch(() => {});
+              }
             }
           }, 650);
         });
@@ -1363,6 +1373,133 @@
         if (video && !video.paused) {
           video.pause();
         }
+        if (!keepCardMusic) {
+          DailyMusic.setVideoPlaying(false);
+        }
+      };
+    },
+
+    'video-sequence'(day, container) {
+      markDayOpened(day.id);
+      const p = day.payload;
+      let timer1 = null;
+      let timer2 = null;
+
+      container.innerHTML = `
+        <div id="seq-intro" class="card-box seq-reveal">
+          <p>${p.introText}</p>
+        </div>
+        <div id="seq-v1-wrap" class="cinema-frame seq-reveal" style="margin-top:12px;margin-bottom:0" hidden>
+          <video
+            id="seq-v1"
+            class="cinema-video"
+            src="${encodeURI(p.introVideoSrc)}"
+            controls
+            playsinline
+            preload="auto"
+          ></video>
+        </div>
+        <div id="seq-mid" class="card-box seq-reveal" style="margin-top:12px" hidden>
+          <p>${p.middleText}</p>
+        </div>
+        <div id="seq-circle-stage" class="video-circle-stage seq-reveal" hidden>
+          <div id="seq-circle-wrap" class="video-circle-wrap" role="button" tabindex="0" aria-label="Воспроизвести кружочек">
+            <video
+              id="seq-v2"
+              class="video-circle"
+              src="${encodeURI(p.circleVideoSrc)}"
+              playsinline
+              preload="auto"
+            ></video>
+            <div class="video-circle__overlay" aria-hidden="true">
+              <div class="video-circle__play-badge">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="8,5 19,12 8,19"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+          <span id="seq-circle-hint" class="video-circle-hint">нажми на кружочек</span>
+        </div>
+        <div id="seq-outro" class="after-video-msg" hidden>${p.outroText}</div>
+      `;
+
+      const v1Wrap = container.querySelector('#seq-v1-wrap');
+      const v1 = container.querySelector('#seq-v1');
+      const midBox = container.querySelector('#seq-mid');
+      const circleStage = container.querySelector('#seq-circle-stage');
+      const circleWrap = container.querySelector('#seq-circle-wrap');
+      const circleHint = container.querySelector('#seq-circle-hint');
+      const v2 = container.querySelector('#seq-v2');
+      const outroBox = container.querySelector('#seq-outro');
+
+      timer1 = setTimeout(() => {
+        if (v1Wrap) {
+          v1Wrap.hidden = false;
+          v1Wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          v1?.play().catch(() => {});
+        }
+      }, 650);
+
+      v1?.addEventListener('play', () => DailyMusic.setVideoPlaying(true));
+      v1?.addEventListener('pause', () => DailyMusic.setVideoPlaying(false));
+      v1?.addEventListener('ended', () => {
+        DailyMusic.setVideoPlaying(false);
+        if (v1Wrap) v1Wrap.hidden = true;
+        haptic('light');
+        if (midBox) {
+          midBox.hidden = false;
+          midBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        clearTimeout(timer2);
+        timer2 = setTimeout(() => {
+          if (circleStage) {
+            circleStage.hidden = false;
+            circleStage.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            v2?.play().catch(() => {});
+          }
+        }, 850);
+      });
+
+      const toggleCircle = () => {
+        if (!v2) return;
+        if (v2.paused) v2.play().catch(() => {});
+        else v2.pause();
+      };
+      circleWrap?.addEventListener('click', toggleCircle);
+      circleWrap?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleCircle();
+        }
+      });
+
+      v2?.addEventListener('play', () => {
+        circleWrap?.classList.add('is-playing');
+        if (circleHint) circleHint.textContent = 'идёт кружочек...';
+        DailyMusic.setVideoPlaying(true);
+      });
+      v2?.addEventListener('pause', () => {
+        circleWrap?.classList.remove('is-playing');
+        if (circleHint) circleHint.textContent = 'нажми, чтобы продолжить';
+        DailyMusic.setVideoPlaying(false);
+      });
+      v2?.addEventListener('ended', () => {
+        circleWrap?.classList.remove('is-playing');
+        if (circleHint) circleHint.textContent = 'кружочек просмотрен (нажми для повтора)';
+        DailyMusic.setVideoPlaying(false);
+        haptic('success');
+        if (outroBox) {
+          outroBox.hidden = false;
+          outroBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+
+      return () => {
+        clearTimeout(timer1);
+        clearTimeout(timer2);
+        if (v1 && !v1.paused) v1.pause();
+        if (v2 && !v2.paused) v2.pause();
         DailyMusic.setVideoPlaying(false);
       };
     },

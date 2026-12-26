@@ -21,7 +21,7 @@ window.ADVENT_CONFIG = {
   // part3: Дни 11–14 (7 января — 10 января, финальные 4 дня) — закинешь сюда третий файл
   // Пока файлы 2 и 3 ещё не добавлены, автоматически играет предыдущий доступный трек.
   menuTracks: {
-    part1: "Музло/фоновая песня.mp3?v=8",
+    part1: "Музло/фоновая песня 1.mp3",
     part2: "Музло/фоновая песня 2.mp3",
     part3: "Музло/фоновая песня 3.mp3"
   },
@@ -99,7 +99,9 @@ window.ADVENT_CONFIG = {
             reply: "мдаа, как такое можно было не знать..."
           }
         ],
-        videoSrc: "29 декабря контент/richie-dubstep.mp4"
+        videoSrc: "29 декабря контент/29 декабря видос.mp4",
+        muteVideoKeepMusic: true,
+        autoPlayVideo: true
       }
     },
 
@@ -112,14 +114,16 @@ window.ADVENT_CONFIG = {
       gridArea: "2 / 4 / 3 / 5", // справа (1x1 — край пряди волос)
       tone: "white",
       art: "",
-      title: "Архивный видос №1",
-      tagline: "День 3 из 14 · Музей редких кадров",
-      type: "cinema-video",
+      trackSrc: "Музло/30 декабря.mp3",
+      title: "День 3",
+      tagline: "",
+      type: "video-sequence",
       payload: {
-        videoSrc: "media/video1.mp4",
-        reelLabel: "VIDEO_01.MP4",
-        placeholderHint: "Сюда закинем видео №1 (media/video1.mp4)",
-        caption: "Общих фоток за год у нас почти нет, зато видосы — чистое золото."
+        introText: "Давай посмотрим чооо...",
+        introVideoSrc: "30 декабря контент/Давай посмотрим чтоооо.....mp4",
+        middleText: "так вспомним трах трахыча хайлайт газявы 67 на ханзо большой дивизион",
+        circleVideoSrc: "30 декабря контент/трах трахыч.mp4",
+        outroText: "приходите завтра"
       }
     },
 
