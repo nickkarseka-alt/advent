@@ -1785,6 +1785,151 @@
       };
     },
 
+    'ny-tarot-concert'(day, container) {
+      const p = day.payload;
+      const flipped = new Set();
+
+      container.innerHTML = `
+        <p style="margin:0 0 10px;font-size:13px;color:var(--grey)">${p.intro}</p>
+        <div class="tarot-grid tarot-grid--stacked">
+          ${p.cards
+            .map(
+              (c, idx) => `
+            <button type="button" class="tarot-card" data-idx="${idx}">
+              <div class="tarot-card__inner">
+                <div class="tarot-card__face tarot-card__back">
+                  <span class="tarot-card__num">#${c.numeral}</span>
+                  <span style="color:var(--burgundy-bright)">${PAW_SVG}</span>
+                  <span style="font-size:12px;color:var(--grey)">нажми, чтобы перевернуть</span>
+                </div>
+                <div class="tarot-card__face tarot-card__front">
+                  <span class="tarot-card__num">#${c.numeral}</span>
+                  <span class="tarot-card__name">${c.cardText}</span>
+                </div>
+              </div>
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+        <div class="card-box" id="ny-reading" style="margin-top:12px">
+          <p style="color:var(--grey);font-size:13px">Нажми на любую карточку выше...</p>
+        </div>
+        <div id="ny-read-btn-wrap" style="margin-top:12px" hidden>
+          <button type="button" id="ny-read-btn" class="btn-primary seq-reveal">${p.readPromptBtn}</button>
+        </div>
+        <div id="ny-concert-wrap" style="margin-top:12px" hidden>
+          <div class="card-box seq-reveal">
+            <p>${p.concertIntroText}</p>
+          </div>
+          <div id="ny-video-wrap" class="cinema-frame seq-reveal" style="margin-top:12px;margin-bottom:0">
+            <video
+              id="ny-video"
+              class="cinema-video"
+              src="${encodeURI(p.concertVideoSrc)}"
+              controls
+              playsinline
+              preload="auto"
+            ></video>
+          </div>
+        </div>
+        <div id="ny-congrats-wrap" style="margin-top:12px" hidden>
+          <div class="after-video-msg">${p.congratsText}</div>
+          <div id="ny-thanks-wrap" style="margin-top:12px">
+            <button type="button" id="ny-thanks-btn" class="btn-primary">${p.thanksBtn}</button>
+          </div>
+        </div>
+        <div id="ny-final-wrap" style="margin-top:12px" hidden>
+          <div class="card-box seq-reveal">
+            <p>${p.finalText}</p>
+          </div>
+          <a id="ny-tg-link" href="${p.tgUrl}" target="_blank" rel="noopener" class="btn-primary tg-link-btn">${p.tgBtnLabel}</a>
+        </div>
+      `;
+
+      const reading = container.querySelector('#ny-reading');
+      const readBtnWrap = container.querySelector('#ny-read-btn-wrap');
+      const readBtn = container.querySelector('#ny-read-btn');
+      const concertWrap = container.querySelector('#ny-concert-wrap');
+      const videoWrap = container.querySelector('#ny-video-wrap');
+      const video = container.querySelector('#ny-video');
+      const congratsWrap = container.querySelector('#ny-congrats-wrap');
+      const thanksWrap = container.querySelector('#ny-thanks-wrap');
+      const thanksBtn = container.querySelector('#ny-thanks-btn');
+      const finalWrap = container.querySelector('#ny-final-wrap');
+      const tgLink = container.querySelector('#ny-tg-link');
+
+      const cards = container.querySelectorAll('.tarot-card');
+      cards.forEach((cardBtn) => {
+        cardBtn.addEventListener('click', () => {
+          const i = Number(cardBtn.dataset.idx);
+          const c = p.cards[i];
+          haptic('medium');
+          cards.forEach((b) => b.classList.remove('is-selected'));
+          cardBtn.classList.add('is-flipped', 'is-selected');
+          flipped.add(i);
+
+          if (reading) {
+            reading.innerHTML = `
+              <p style="color:var(--white);font-weight:600;font-size:15px;margin-bottom:6px">${c.heading}</p>
+              <p style="color:#d4d4d8">${c.body}</p>
+            `;
+          }
+
+          if (flipped.size === p.cards.length) {
+            markDayOpened(day.id);
+            if (readBtnWrap && readBtnWrap.hidden && concertWrap?.hidden) {
+              readBtnWrap.hidden = false;
+              readBtnWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+          }
+        });
+      });
+
+      readBtn?.addEventListener('click', () => {
+        haptic('light');
+        if (readBtnWrap) readBtnWrap.hidden = true;
+        if (concertWrap) {
+          concertWrap.hidden = false;
+          concertWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        video?.play().catch(() => {});
+      });
+
+      video?.addEventListener('play', () => DailyMusic.setVideoPlaying(true));
+      video?.addEventListener('pause', () => DailyMusic.setVideoPlaying(false));
+      video?.addEventListener('ended', () => {
+        DailyMusic.setVideoPlaying(false);
+        if (videoWrap) videoWrap.hidden = true;
+        haptic('success');
+        if (congratsWrap) {
+          congratsWrap.hidden = false;
+          congratsWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+
+      thanksBtn?.addEventListener('click', () => {
+        haptic('success');
+        if (thanksWrap) thanksWrap.hidden = true;
+        if (finalWrap) {
+          finalWrap.hidden = false;
+          finalWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+
+      tgLink?.addEventListener('click', (e) => {
+        if (window.Telegram?.WebApp?.openTelegramLink) {
+          e.preventDefault();
+          window.Telegram.WebApp.openTelegramLink(p.tgUrl);
+        }
+      });
+
+      return () => {
+        if (video && !video.paused) video.pause();
+        DailyMusic.setVideoPlaying(false);
+      };
+    },
+
     'tarot-spread'(day, container) {
       const p = day.payload;
       const flipped = new Set();
