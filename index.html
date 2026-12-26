@@ -18,7 +18,7 @@
   <!-- Telegram Mini App SDK -->
   <script id="tg-sdk" src="https://telegram.org/js/telegram-web-app.js" async></script>
 
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
   <!-- Морозная дымка по краям -->
@@ -87,16 +87,6 @@
       </div>
 
       <p class="header__sub" id="hero-subtitle">Всего будет 14 дней всякого что пришло в голаву.</p>
-
-      <!-- Кнопка стряхивания снега -->
-      <div class="shake-bar">
-        <div class="snow-host snow-host--inline" data-snow-host="shake">
-          <button type="button" id="shake-snow-btn" class="shake-snow-btn">
-            <span class="shake-snow-btn__fill" id="shake-snow-fill" aria-hidden="true"></span>
-            <span class="shake-snow-btn__text" id="shake-snow-text">❄ Стряхнуть снег</span>
-          </button>
-        </div>
-      </div>
     </header>
 
     <!-- Мозаичная бенто-сетка 4x5 -->
@@ -175,7 +165,16 @@
 
   <div id="noir-toast" class="noir-toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="content.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <!-- Аккуратное уведомление, когда снег полностью насыпался -->
+  <button type="button" id="shake-whisper" class="shake-whisper" aria-live="polite">
+    <svg class="shake-whisper__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <rect x="7" y="3" width="10" height="18" rx="2"/>
+      <path d="M4 8l-2 4 2 4M20 8l2 4-2 4"/>
+    </svg>
+    <span>потряси телефон, чтобы убрать снег</span>
+  </button>
+
+  <script src="content.js?v=13"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

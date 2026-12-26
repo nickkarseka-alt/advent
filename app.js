@@ -556,18 +556,23 @@
   }
 
   let weatherStage = computeAutoWeatherStage();
-  let shakeGeneration = 1; // увеличивается при каждом стряхивании, чтобы новый снег ложился по-новому!
-  let accumProgress = 0;   // 0..1 — прогресс наметания снега за текущий цикл
-  const shakeBursts = [];  // разлетающиеся комья снега при нажатии «Стряхнуть снег»
+  let shakeGeneration = 1;
+  let accumProgress = 0;
+  let whisperNotifiedForCycle = false;
+  const shakeBursts = [];
 
-  // Длительность полного наметания: День 1 = 2 сек, День 2 = 4 сек ... День 14 = 28 сек (+2 сек с каждым днём!)
   function getFillDurationSec(stage) {
     return stage * 2;
   }
 
-  // Максимальная высота сугробов и шапок в этот день (растёт от Дня 1 к Дню 14)
   function getDayMaxSnow(stage) {
-    return 0.22 + ((stage - 1) / 13) * 1.03; // от 0.22 в День 1 до 1.25 в День 14
+    return 0.24 + ((stage - 1) / 13) * 1.18; // к 14 дню мощные шапки снега везде
+  }
+
+  function setShakeWhisperVisible(visible) {
+    const el = document.getElementById('shake-whisper');
+    if (!el) return;
+    el.classList.toggle('is-visible', visible);
   }
 
   // Индивидуальные параметры накопления для каждого блока (чтобы набирался везде по-разному)
@@ -646,19 +651,18 @@
       prof.tile.style.setProperty('--tile-snow', curved.toFixed(3));
     }
 
-    // Обновляем полоску заполнения и подпись на кнопке «Стряхнуть снег»
-    const fillEl = document.getElementById('shake-snow-fill');
-    const txtEl = document.getElementById('shake-snow-text');
-    const pct = Math.round(accumProgress * 100);
-    if (fillEl) fillEl.style.width = `${pct}%`;
-    if (txtEl) {
-      txtEl.textContent = pct >= 99 ? '❄ Стряхнуть сугробы' : `❄ Стряхнуть снег (${pct}%)`;
+    // Когда снег полностью насыпался — аккуратно показываем подсказку потрясти телефон
+    if (accumProgress >= 1 && !whisperNotifiedForCycle) {
+      whisperNotifiedForCycle = true;
+      setShakeWhisperVisible(true);
+      haptic('light');
     }
 
     const testLbl = document.getElementById('weather-test-label');
     if (testLbl) {
       const dur = getFillDurationSec(weatherStage);
-      testLbl.textContent = `Д${weatherStage}/14 · +снег за ${dur}с`;
+      const pct = Math.round(accumProgress * 100);
+      testLbl.textContent = `Д${weatherStage}/14 · ${dur}с (${pct}%)`;
     }
   }
 
@@ -693,15 +697,17 @@
       });
     }
 
-    // Сбрасываем накопленный снег в 0 и генерируем НОВУЮ случайную форму для следующего наметания
+    // Сбрасываем накопленный снег в 0, прячем подсказку и генерируем НОВУЮ форму для следующего наметания
     accumProgress = 0;
+    whisperNotifiedForCycle = false;
+    setShakeWhisperVisible(false);
     shakeGeneration += 1;
     rebuildProceduralSnowDOM();
   }
 
   function applyWeatherStage(stage, { resetAccum = false } = {}) {
     weatherStage = Math.min(14, Math.max(1, Number(stage) || 1));
-    const frost = weatherStage <= 3 ? 0 : Math.min(0.95, ((weatherStage - 3) / 11) * 0.95);
+    const frost = weatherStage <= 2 ? 0 : Math.min(1, ((weatherStage - 2) / 12) * 1);
     document.documentElement.style.setProperty('--frost-opacity', frost.toFixed(3));
 
     const slider = document.getElementById('weather-slider');
@@ -711,6 +717,8 @@
 
     if (resetAccum) {
       accumProgress = 0;
+      whisperNotifiedForCycle = false;
+      setShakeWhisperVisible(false);
     }
 
     rebuildProceduralSnowDOM();
@@ -757,12 +765,13 @@
     resize();
     window.addEventListener('resize', resize);
 
-    const MAX_FLAKES = reducedMotion ? 55 : 300;
-    // Каждая снежинка летит строго по своему постоянному вектору в ОДНОМ направлении (без виляний и смен угла!)
+    const MAX_FLAKES = reducedMotion ? 90 : 920;
+    // Каждая снежинка летит строго в ОДНОМ постоянном направлении (без метаний вправо/вниз),
+    // а к 14-му дню количество и скорость вырастают в плотную настоящую метель!
     const flakes = Array.from({ length: MAX_FLAKES }, (_, i) => {
-      const depth = 0.35 + Math.random() * 0.65;
-      const angleOffset = (Math.random() - 0.5) * 0.07; // крошечный разброс угла между снежинками, но сам угол неизменен
-      const rawDx = 0.14 + angleOffset; // лёгкий постоянный наклон
+      const depth = 0.25 + Math.random() * 0.75;
+      const angleOffset = (Math.random() - 0.5) * 0.08;
+      const rawDx = 0.26 + angleOffset; // единый естественный наклон снегопада
       const rawDy = 1.0;
       const len = Math.hypot(rawDx, rawDy);
       return {
@@ -771,10 +780,10 @@
         depth,
         dirX: rawDx / len,
         dirY: rawDy / len,
-        speedMul: 0.52 + depth * 0.72,
-        r: (0.7 + Math.random() * 1.45) * (0.55 + depth * 0.55),
-        alpha: (0.18 + Math.random() * 0.42) * (0.5 + depth * 0.5),
-        vis: i < 28 ? 1 : 0
+        speedMul: 0.45 + depth * 0.85,
+        r: (0.75 + Math.random() * 1.85) * (0.48 + depth * 0.68),
+        alpha: (0.2 + Math.random() * 0.48) * (0.45 + depth * 0.55),
+        vis: i < 45 ? 1 : 0
       };
     });
 
@@ -789,7 +798,6 @@
 
       ctx.clearRect(0, 0, w, h);
 
-      // Накопление снега по времени: День 1 = 2с, День 2 = 4с ... День 14 = 28с (+2с каждый день!)
       if (accumProgress < 1) {
         const fillDuration = getFillDurationSec(weatherStage);
         accumProgress = Math.min(1, accumProgress + dt / fillDuration);
@@ -800,13 +808,13 @@
         }
       }
 
-      // Очень плавное перетекание плотности и скорости (направление НЕ меняется вообще!)
       const targetT = (weatherStage - 1) / 13;
-      smoothT += (targetT - smoothT) * (1 - Math.exp(-dt * 1.15));
+      smoothT += (targetT - smoothT) * (1 - Math.exp(-dt * 1.25));
 
-      const activeCount = Math.round(28 + smoothT * (MAX_FLAKES - 28));
-      const baseSpeed = 0.65 + smoothT * 1.65;
-      const fadeStep = dt * 0.85;
+      // С каждым днём снега заметно больше: от ~45 снежинок в День 1 до 920 в плотную метель Дня 14!
+      const activeCount = Math.round(45 + Math.pow(smoothT, 1.15) * (MAX_FLAKES - 45));
+      const baseSpeed = 0.75 + Math.pow(smoothT, 1.1) * 3.15;
+      const fadeStep = dt * 0.95;
 
       for (let i = 0; i < MAX_FLAKES; i++) {
         const f = flakes[i];
@@ -825,14 +833,14 @@
 
           if (f.y > h + 12) {
             f.y = -10;
-            f.x = Math.random() * (w + 60) - 40;
+            f.x = Math.random() * (w + 100) - 80;
           }
           if (f.x > w + 14) {
             f.x = -10;
           }
         }
 
-        const finalAlpha = Math.min(0.85, (f.alpha + smoothT * 0.1) * f.vis);
+        const finalAlpha = Math.min(0.9, (f.alpha + smoothT * 0.16) * f.vis);
         ctx.fillStyle = `rgba(242, 243, 248, ${finalAlpha})`;
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
@@ -1937,21 +1945,81 @@
     haptic('light');
   });
 
-  document.getElementById('shake-snow-btn')?.addEventListener('click', () => {
+  // Клик по самой всплывающей подсказке (удобно для теста с ПК или если лень трясти)
+  document.getElementById('shake-whisper')?.addEventListener('click', () => {
     shakeOffSnow();
   });
 
-  // Бонус: физическое встряхивание телефона тоже стряхивает снег!
-  let lastPhoneShake = 0;
-  window.addEventListener('devicemotion', (e) => {
-    const acc = e.accelerationIncludingGravity;
-    if (!acc) return;
-    const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
-    if (mag > 24 && Date.now() - lastPhoneShake > 1100 && accumProgress > 0.12) {
-      lastPhoneShake = Date.now();
-      shakeOffSnow();
+  // ==========================================================================
+  // Детектор встряхивания телефона (нативный Telegram Accelerometer + Web DeviceMotion)
+  // ==========================================================================
+  (() => {
+    let prevX = null;
+    let prevY = null;
+    let prevZ = null;
+    let joltCount = 0;
+    let firstJoltAt = 0;
+    let lastShakeTriggeredAt = 0;
+
+    function processAccelSample(x, y, z) {
+      if (x == null || y == null || z == null) return;
+      if (prevX !== null) {
+        const delta = Math.hypot(x - prevX, y - prevY, z - prevZ);
+        const now = Date.now();
+        // Чувствительный фильтр резкого рывка без ложных срабатываний от обычного наклона
+        if (delta > 6.8 && now - lastShakeTriggeredAt > 950) {
+          if (now - firstJoltAt > 600) {
+            joltCount = 1;
+            firstJoltAt = now;
+          } else {
+            joltCount += 1;
+          }
+          if (joltCount >= 2 && accumProgress > 0.08) {
+            joltCount = 0;
+            lastShakeTriggeredAt = now;
+            shakeOffSnow();
+          }
+        }
+      }
+      prevX = x;
+      prevY = y;
+      prevZ = z;
     }
-  });
+
+    // 1. Нативный акселерометр Telegram Mini App (работает и на iPhone, и на Android без попапов Safari!)
+    function startTgAccelerometer() {
+      const accel = window.Telegram?.WebApp?.Accelerometer;
+      if (!accel) return;
+      try {
+        accel.start?.({ refresh_rate: 60 });
+        window.Telegram?.WebApp?.onEvent?.('accelerometerChanged', () => {
+          processAccelSample(accel.x, accel.y, accel.z);
+        });
+      } catch (_) {}
+    }
+    startTgAccelerometer();
+    document.getElementById('tg-sdk')?.addEventListener('load', startTgAccelerometer, { once: true });
+
+    // 2. Стандартный Web DeviceMotion + авто-запрос разрешения iOS Safari при первом тапе
+    window.addEventListener('devicemotion', (e) => {
+      const acc = e.accelerationIncludingGravity || e.acceleration;
+      if (!acc) return;
+      processAccelSample(acc.x, acc.y, acc.z);
+    });
+
+    let iosPermRequested = false;
+    document.addEventListener(
+      'click',
+      () => {
+        if (iosPermRequested) return;
+        iosPermRequested = true;
+        if (typeof window.DeviceMotionEvent?.requestPermission === 'function') {
+          window.DeviceMotionEvent.requestPermission().catch(() => {});
+        }
+      },
+      { once: true }
+    );
+  })();
 
   document.getElementById('weather-slider')?.addEventListener('input', (e) => {
     applyWeatherStage(Number(e.target.value), { resetAccum: true });
