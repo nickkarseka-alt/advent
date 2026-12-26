@@ -51,7 +51,11 @@
   }
 
   // ==========================================================================
-  // Аудио-директор с регулировкой громкости (включая Web Audio GainNode для iPhone!)
+  // Аудио-директор:
+  // - 3 части фоновой музыки меню по третям календаря (Дни 1-5, 6-10, 11-14)
+  // - Плавное затухание фона и кроссфейд при входе в карточку
+  // - Плавное нарастание фоновой музыки при выходе из карточки в меню
+  // - Пауза с быстрым затуханием при просмотре видео
   // ==========================================================================
   const DailyMusic = (() => {
     let savedVol = 0.25;
@@ -62,23 +66,35 @@
       }
     } catch (_) {}
 
-    const menuAudio = new Audio();
-    menuAudio.loop = true;
-    menuAudio.preload = 'auto';
-    if (CONFIG.menuTrackSrc) {
-      menuAudio.src = encodeURI(CONFIG.menuTrackSrc);
-    }
-
-    const cardAudio = new Audio();
-    cardAudio.loop = true;
-    cardAudio.preload = 'auto';
-
     const isIOS =
       /iPad|iPhone|iPod/.test(navigator.userAgent) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+    const menuCh = {
+      audio: new Audio(),
+      gain: null,
+      src: '',
+      currentFade: 0,
+      targetFade: 0,
+      step: 0.05,
+      resetOnZero: false
+    };
+    menuCh.audio.loop = true;
+    menuCh.audio.preload = 'auto';
+
+    const cardCh = {
+      audio: new Audio(),
+      gain: null,
+      src: '',
+      currentFade: 0,
+      targetFade: 0,
+      step: 0.05,
+      resetOnZero: false
+    };
+    cardCh.audio.loop = true;
+    cardCh.audio.preload = 'auto';
+
     let audioCtx = null;
-    let masterGain = null;
     let nodesWired = false;
 
     function wireWebAudioGain() {
@@ -91,35 +107,165 @@
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
         audioCtx = new AudioCtx();
-        masterGain = audioCtx.createGain();
-        masterGain.gain.value = userMuted ? 0 : savedVol;
-        masterGain.connect(audioCtx.destination);
+        menuCh.gain = audioCtx.createGain();
+        cardCh.gain = audioCtx.createGain();
+        menuCh.gain.connect(audioCtx.destination);
+        cardCh.gain.connect(audioCtx.destination);
 
-        const src1 = audioCtx.createMediaElementSource(menuAudio);
-        const src2 = audioCtx.createMediaElementSource(cardAudio);
-        src1.connect(masterGain);
-        src2.connect(masterGain);
+        audioCtx.createMediaElementSource(menuCh.audio).connect(menuCh.gain);
+        audioCtx.createMediaElementSource(cardCh.audio).connect(cardCh.gain);
         nodesWired = true;
+        applyAllVolumes();
         if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
       } catch (_) {}
     }
 
-    let cardSrc = '';
+    const failedMenuUrls = new Set();
+    let activeStage = 1;
     let userMuted = savedVol === 0;
     let inCardModal = false;
     let activeCardHasTrack = false;
     let videoIsPlaying = false;
     let unlockedOnce = false;
+    let fadeTimer = null;
 
-    function applyVolumeValues() {
-      const eff = userMuted ? 0 : savedVol;
-      menuAudio.volume = eff;
-      cardAudio.volume = eff;
-      if (masterGain && audioCtx) {
-        masterGain.gain.setValueAtTime(eff, audioCtx.currentTime);
+    // Мягкая кривая громкости, чтобы нарастание звучало естественно для уха
+    function easeVolume(x) {
+      const clamped = Math.min(1, Math.max(0, x));
+      return clamped * clamped * (3 - 2 * clamped);
+    }
+
+    function applyChannelVolume(ch) {
+      const base = userMuted ? 0 : savedVol;
+      const eff = Math.min(1, Math.max(0, base * easeVolume(ch.currentFade)));
+      ch.audio.volume = eff;
+      if (ch.gain && audioCtx) {
+        ch.gain.gain.setValueAtTime(eff, audioCtx.currentTime);
       }
     }
-    applyVolumeValues();
+
+    function applyAllVolumes() {
+      applyChannelVolume(menuCh);
+      applyChannelVolume(cardCh);
+    }
+
+    function safePause(aud) {
+      if (!aud.paused) aud.pause();
+    }
+
+    function ensureFadeLoop() {
+      if (fadeTimer) return;
+      fadeTimer = setInterval(() => {
+        let moving = false;
+        for (const ch of [menuCh, cardCh]) {
+          if (Math.abs(ch.currentFade - ch.targetFade) > 0.004) {
+            moving = true;
+            if (ch.currentFade < ch.targetFade) {
+              ch.currentFade = Math.min(ch.targetFade, ch.currentFade + ch.step);
+            } else {
+              ch.currentFade = Math.max(ch.targetFade, ch.currentFade - ch.step);
+            }
+            applyChannelVolume(ch);
+
+            if (ch.currentFade <= 0.004 && ch.targetFade === 0) {
+              ch.currentFade = 0;
+              applyChannelVolume(ch);
+              safePause(ch.audio);
+              if (ch.resetOnZero) {
+                ch.resetOnZero = false;
+                try {
+                  ch.audio.currentTime = 0;
+                } catch (_) {}
+              }
+            }
+          } else if (ch.currentFade !== ch.targetFade) {
+            ch.currentFade = ch.targetFade;
+            applyChannelVolume(ch);
+            if (ch.targetFade === 0) {
+              safePause(ch.audio);
+              if (ch.resetOnZero) {
+                ch.resetOnZero = false;
+                try {
+                  ch.audio.currentTime = 0;
+                } catch (_) {}
+              }
+            }
+          }
+        }
+        if (!moving) {
+          clearInterval(fadeTimer);
+          fadeTimer = null;
+        }
+      }, 25);
+    }
+
+    function fadeTo(ch, target, durationMs, { resetOnZero = false } = {}) {
+      ch.targetFade = target;
+      ch.resetOnZero = resetOnZero;
+      const ticks = Math.max(1, Math.round(durationMs / 25));
+      const dist = Math.abs(target - ch.currentFade);
+      ch.step = Math.max(0.008, (dist || 1) / ticks);
+
+      if (target > 0 && ch.src && !userMuted && savedVol > 0) {
+        applyChannelVolume(ch);
+        if (ch.audio.paused) {
+          const p = ch.audio.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              if (ch.targetFade === 0 || userMuted || videoIsPlaying) {
+                safePause(ch.audio);
+                return;
+              }
+              unlockedOnce = true;
+              syncButtonUI();
+            }).catch(() => syncButtonUI());
+          }
+        }
+      }
+
+      ensureFadeLoop();
+    }
+
+    // Выбор части фоновой музыки меню по третям календаря (1..5, 6..10, 11..14)
+    function resolveMenuTrackForStage(stage) {
+      const tracks = CONFIG.menuTracks || {};
+      const p1 = tracks.part1 || CONFIG.menuTrackSrc || '';
+      const p2 = tracks.part2 || '';
+      const p3 = tracks.part3 || '';
+
+      const candidates =
+        stage >= 11 ? [p3, p2, p1] : stage >= 6 ? [p2, p1] : [p1];
+
+      for (const raw of candidates) {
+        if (!raw) continue;
+        const enc = encodeURI(raw);
+        if (!failedMenuUrls.has(enc)) return enc;
+      }
+      return p1 ? encodeURI(p1) : '';
+    }
+
+    function ensureMenuTrackLoaded() {
+      const wanted = resolveMenuTrackForStage(activeStage);
+      if (!wanted || menuCh.src === wanted) return;
+      const shouldPlay = unlockedOnce && !inCardModal && !videoIsPlaying && !userMuted && savedVol > 0;
+      menuCh.src = wanted;
+      menuCh.currentFade = 0;
+      applyChannelVolume(menuCh);
+      menuCh.audio.src = wanted;
+      if (shouldPlay) {
+        fadeTo(menuCh, 1, 1100);
+      }
+    }
+
+    // Если файлы 2-й или 3-й части ещё не закинуты в папку Музло/ — мягкий откат на предыдущую часть
+    menuCh.audio.addEventListener('error', () => {
+      if (menuCh.src) {
+        failedMenuUrls.add(menuCh.src);
+        menuCh.src = '';
+        ensureMenuTrackLoaded();
+        reconcile({ menuFadeInMs: 900 });
+      }
+    });
 
     function syncButtonUI() {
       const btn = document.getElementById('sound-toggle');
@@ -131,54 +277,55 @@
       }
     }
 
-    function safePause(aud) {
-      if (!aud.paused) aud.pause();
-    }
+    function reconcile({
+      menuFadeInMs = 1400,
+      menuFadeOutMs = 600,
+      cardFadeInMs = 850,
+      cardFadeOutMs = 500
+    } = {}) {
+      ensureMenuTrackLoaded();
+      applyAllVolumes();
 
-    function reconcile() {
-      applyVolumeValues();
-
-      if (userMuted || savedVol === 0 || videoIsPlaying) {
-        safePause(menuAudio);
-        safePause(cardAudio);
+      if (userMuted || savedVol === 0) {
+        fadeTo(menuCh, 0, 220);
+        fadeTo(cardCh, 0, 220);
         syncButtonUI();
         return;
       }
 
-      if (inCardModal && activeCardHasTrack && cardSrc) {
-        safePause(menuAudio);
-        const p = cardAudio.play();
-        if (p && typeof p.then === 'function') {
-          p.then(() => {
-            if (userMuted || videoIsPlaying || !inCardModal || !activeCardHasTrack) {
-              safePause(cardAudio);
-              return;
-            }
-            unlockedOnce = true;
-            syncButtonUI();
-          }).catch(() => syncButtonUI());
-        }
+      if (videoIsPlaying) {
+        fadeTo(menuCh, 0, 280);
+        fadeTo(cardCh, 0, 280);
+        syncButtonUI();
         return;
       }
 
-      safePause(cardAudio);
-      if (CONFIG.menuTrackSrc) {
-        const p = menuAudio.play();
-        if (p && typeof p.then === 'function') {
-          p.then(() => {
-            if (userMuted || videoIsPlaying || (inCardModal && activeCardHasTrack)) {
-              safePause(menuAudio);
-              return;
-            }
-            unlockedOnce = true;
-            syncButtonUI();
-          }).catch(() => syncButtonUI());
-        }
+      if (inCardModal && activeCardHasTrack && cardCh.src) {
+        fadeTo(menuCh, 0, menuFadeOutMs);
+        fadeTo(cardCh, 1, cardFadeInMs);
+        syncButtonUI();
+        return;
+      }
+
+      fadeTo(cardCh, 0, cardFadeOutMs, { resetOnZero: true });
+      if (menuCh.src) {
+        fadeTo(menuCh, 1, menuFadeInMs);
       }
       syncButtonUI();
     }
 
-    function init() {
+    function setStage(stage) {
+      activeStage = stage;
+      const wanted = resolveMenuTrackForStage(activeStage);
+      if (wanted && wanted !== menuCh.src) {
+        ensureMenuTrackLoaded();
+      }
+    }
+
+    function init(initialStage = 1) {
+      activeStage = initialStage;
+      ensureMenuTrackLoaded();
+
       const slider = document.getElementById('volume-slider');
       if (slider) {
         slider.value = String(Math.round((userMuted ? 0 : savedVol) * 100));
@@ -186,27 +333,41 @@
           wireWebAudioGain();
           const v = Number(slider.value) / 100;
           savedVol = v;
+          const wasMuted = userMuted;
           userMuted = v === 0;
           unlockedOnce = true;
           try {
             localStorage.setItem(VOLUME_KEY, String(savedVol));
           } catch (_) {}
-          reconcile();
+          if (userMuted) {
+            applyAllVolumes();
+            safePause(menuCh.audio);
+            safePause(cardCh.audio);
+            syncButtonUI();
+          } else if (wasMuted) {
+            reconcile({ menuFadeInMs: 500, cardFadeInMs: 500 });
+          } else {
+            applyAllVolumes();
+            if (menuCh.audio.paused && cardCh.audio.paused && !videoIsPlaying) {
+              reconcile({ menuFadeInMs: 400, cardFadeInMs: 400 });
+            }
+            syncButtonUI();
+          }
         });
       }
 
-      menuAudio.addEventListener('play', syncButtonUI);
-      menuAudio.addEventListener('pause', syncButtonUI);
-      cardAudio.addEventListener('play', syncButtonUI);
-      cardAudio.addEventListener('pause', syncButtonUI);
+      menuCh.audio.addEventListener('play', syncButtonUI);
+      menuCh.audio.addEventListener('pause', syncButtonUI);
+      cardCh.audio.addEventListener('play', syncButtonUI);
+      cardCh.audio.addEventListener('pause', syncButtonUI);
 
-      reconcile();
+      reconcile({ menuFadeInMs: 1200 });
 
       const unlockOnGesture = (e) => {
         wireWebAudioGain();
         if (unlockedOnce || userMuted) return;
         if (e.target?.closest?.('#sound-toggle, #volume-slider')) return;
-        reconcile();
+        reconcile({ menuFadeInMs: 1200, cardFadeInMs: 800 });
       };
       document.addEventListener('click', unlockOnGesture, { passive: true });
       document.addEventListener('touchend', unlockOnGesture, { passive: true });
@@ -218,35 +379,35 @@
       videoIsPlaying = false;
       if (day?.trackSrc) {
         const encoded = encodeURI(day.trackSrc);
-        if (cardSrc !== encoded) {
-          cardSrc = encoded;
-          cardAudio.src = encoded;
+        if (cardCh.src !== encoded) {
+          cardCh.src = encoded;
+          cardCh.audio.src = encoded;
         } else {
           try {
-            cardAudio.currentTime = 0;
+            cardCh.audio.currentTime = 0;
           } catch (_) {}
         }
+        cardCh.currentFade = 0;
+        applyChannelVolume(cardCh);
         activeCardHasTrack = true;
       } else {
         activeCardHasTrack = false;
       }
-      reconcile();
+      // Мягкое затихание фона (650мс) и плавный вход песни карточки (900мс)
+      reconcile({ menuFadeOutMs: 650, cardFadeInMs: 900 });
     }
 
     function exitCard() {
       inCardModal = false;
       activeCardHasTrack = false;
       videoIsPlaying = false;
-      safePause(cardAudio);
-      try {
-        cardAudio.currentTime = 0;
-      } catch (_) {}
-      reconcile();
+      // Постепенное возвращение фоновой музыки меню за 1.6 секунды
+      reconcile({ cardFadeOutMs: 500, menuFadeInMs: 1600 });
     }
 
     function setVideoPlaying(active) {
       videoIsPlaying = active;
-      reconcile();
+      reconcile({ menuFadeInMs: 1300, cardFadeInMs: 1100 });
     }
 
     function toggle() {
@@ -254,15 +415,17 @@
       if (userMuted || savedVol === 0) {
         userMuted = false;
         if (savedVol === 0) savedVol = 0.25;
+        unlockedOnce = true;
+        reconcile({ menuFadeInMs: 800, cardFadeInMs: 700 });
       } else {
         userMuted = true;
+        unlockedOnce = true;
+        reconcile();
       }
-      unlockedOnce = true;
-      reconcile();
       return !userMuted;
     }
 
-    return { init, toggle, enterCard, exitCard, setVideoPlaying };
+    return { init, toggle, enterCard, exitCard, setVideoPlaying, setStage };
   })();
 
   // ==========================================================================
@@ -325,6 +488,7 @@
     }
 
     updateLoreDialogWeatherUI();
+    DailyMusic.setStage(weatherStage);
   }
 
   function updateLoreDialogWeatherUI() {
@@ -1577,5 +1741,5 @@
   updateCountdown();
   setInterval(updateCountdown, 1000);
   initSnowCanvas();
-  DailyMusic.init();
+  DailyMusic.init(weatherStage);
 })();
