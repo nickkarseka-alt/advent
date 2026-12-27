@@ -117,7 +117,7 @@ body {
   80% { transform: translate3d(-2px, 1px, 0) rotate(-0.2deg); }
 }
 
-/* Панель автора */
+/* Панель автора (скрыта по умолчанию, открывается комбо 02 → 05) */
 .author-toolbar {
   display: flex;
   flex-direction: column;
@@ -129,6 +129,10 @@ body {
   border: 1px solid var(--border);
   font-size: 11px;
   color: var(--grey);
+}
+
+.author-toolbar[hidden] {
+  display: none;
 }
 
 .author-toolbar__row {
@@ -1655,6 +1659,12 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
   display: block;
   border-radius: 50%;
   background: currentColor;
+}
+
+.paint-stamps-lbl {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--grey);
 }
 
 .paint-canvas-wrap {

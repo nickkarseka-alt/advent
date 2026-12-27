@@ -1,0 +1,98 @@
+/**
+ * Ежедневное уведомление в Telegram для @MaKMAFEKbot (запускается через GitHub Actions).
+ *
+ * Чтобы включить отправку, добавь в GitHub -> Settings -> Secrets and variables -> Actions:
+ *   TELEGRAM_BOT_TOKEN — токен бота от @BotFather
+ *   TELEGRAM_CHAT_ID   — chat_id Маши (узнать можно через @userinfobot или getUpdates после /start)
+ */
+
+const TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
+const CHAT_ID = process.env.TELEGRAM_CHAT_ID || '';
+const MINI_APP_URL = process.env.MINI_APP_URL || 'https://nickkarseka-alt.github.io/advent/';
+const TEST_DATE = (process.env.TEST_DATE || '').trim();
+
+if (!TOKEN || !CHAT_ID) {
+  console.log(
+    '[daily-push] Секреты TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID не заданы — отправка пропущена.'
+  );
+  console.log(
+    '[daily-push] Добавь их в GitHub -> Settings -> Secrets and variables -> Actions.'
+  );
+  process.exit(0);
+}
+
+function getMoscowISODate(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Moscow',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date);
+  const y = parts.find((p) => p.type === 'year')?.value;
+  const m = parts.find((p) => p.type === 'month')?.value;
+  const d = parts.find((p) => p.type === 'day')?.value;
+  return `${y}-${m}-${d}`;
+}
+
+const MESSAGES = {
+  '2026-12-29':
+    'Здарова, Макмафя! 🎄 Открылась 1-я клетка (29 декабря) — заходи чисто угарнуть на пару минуток.',
+  '2026-12-30':
+    '30 декабря уже доступно! 🐾 Насколько хорошо ты знаешь Ричи? Загляни проверить.',
+  '2026-12-31':
+    'С наступающим! 🖤 Ричард нагадала тебе расклад на 2027 и приготовила новогодний концерт.',
+  '2027-01-01':
+    'С Новым годом, Макмафя! 🎆 Открылась клетка 1 января — там бесшумный салют для Ричи и поздравление.',
+  '2027-01-02':
+    '2 января на связи. 🩺 Пора прогнать диагностику организма и замерить уровень 67 в крови.',
+  '2027-01-03':
+    '3 января открылось! 💥 Тебя ждёт секретный квадратик и ретро-слайдшоу за прошлые года.',
+  '2027-01-04':
+    'Открылась клетка 4 января! ❄️ Давай посмотрим чооо... и вспомним легенду на ханзо.',
+  '2027-01-05':
+    '5 января — время порисовать! 🎨 Внутри мини-пейнт со штампами, рисунок можно отправить прямо в чат.',
+  '2027-01-06':
+    '6 января уже открыто! 🎡 Крути колесо выбора и узнай, чем заниматься сегодня.',
+  '2027-01-07':
+    'ФИНАЛ! 🏁 7 января открыто — собирай нос Ричард целиком, делай скрин-пруф и забирай приз!'
+};
+
+const targetDate = TEST_DATE || getMoscowISODate();
+const text = MESSAGES[targetDate];
+
+if (!text) {
+  console.log(`[daily-push] Для даты ${targetDate} сообщение не запланировано — выходим.`);
+  process.exit(0);
+}
+
+async function sendMessage(replyMarkup) {
+  const res = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: CHAT_ID,
+      text,
+      reply_markup: replyMarkup
+    })
+  });
+  return res.json();
+}
+
+let data = await sendMessage({
+  inline_keyboard: [[{ text: 'Открыть календарь ❄', web_app: { url: MINI_APP_URL } }]]
+});
+
+// Фоллбэк для групповых чатов, где web_app-кнопки ограничены Bot API
+if (!data?.ok) {
+  console.warn('[daily-push] web_app button failed, retrying with url button:', data?.description);
+  data = await sendMessage({
+    inline_keyboard: [[{ text: 'Открыть календарь ❄', url: MINI_APP_URL }]]
+  });
+}
+
+if (!data?.ok) {
+  console.error('[daily-push] Ошибка Telegram API:', data);
+  process.exit(1);
+}
+
+console.log(`[daily-push] Успешно отправлено для даты ${targetDate}.`);

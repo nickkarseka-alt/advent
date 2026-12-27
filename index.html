@@ -18,21 +18,22 @@
   <!-- Telegram Mini App SDK -->
   <script id="tg-sdk" src="https://telegram.org/js/telegram-web-app.js" async></script>
 
-  <link rel="stylesheet" href="styles.css?v=35">
+  <link rel="stylesheet" href="styles.css?v=36">
 </head>
 <body>
   <!-- Морозная дымка по краям -->
   <div id="weather-frost" class="weather-frost" aria-hidden="true"></div>
 
   <div class="app-shell" id="app-shell">
-    <!-- Панель автора для теста (скроется при previewToolbar: false в content.js) -->
-    <aside id="author-toolbar" class="author-toolbar" aria-label="Панель теста">
+    <!-- Скрытое меню разработчика (открывается комбинацией 02 → 05 или клавишами 2 → 5) -->
+    <aside id="author-toolbar" class="author-toolbar" aria-label="Меню разработчика" hidden>
       <div class="author-toolbar__row">
         <span class="author-toolbar__label" id="author-mode-label">Тест: все 10 дней</span>
         <div class="author-toolbar__actions">
           <button type="button" id="toggle-lock-mode" class="toolbar-btn">Замки</button>
           <button type="button" id="preview-puzzle-btn" class="toolbar-btn">Весь пазл</button>
           <button type="button" id="reset-progress-btn" class="toolbar-btn toolbar-btn--ghost">Сброс</button>
+          <button type="button" id="close-dev-btn" class="toolbar-btn toolbar-btn--ghost" title="Скрыть меню разработчика">Выйти</button>
         </div>
       </div>
       <div class="author-toolbar__row author-toolbar__row--weather">
@@ -172,7 +173,7 @@
     <span>потряси телефон, чтобы убрать снег</span>
   </button>
 
-  <script src="content.js?v=35"></script>
-  <script src="app.js?v=35"></script>
+  <script src="content.js?v=36"></script>
+  <script src="app.js?v=36"></script>
 </body>
 </html>

@@ -5,10 +5,76 @@
   const TOTAL_DAYS = Math.max(1, CONFIG.days.length);
   const STORAGE_KEY = 'makmafya_bento_opened_v3';
   const VOLUME_KEY = 'makmafya_volume_v1';
+  const PAINT_SAVE_KEY = 'makmafya_paint_v1';
 
   const dialog = document.getElementById('day-dialog');
   const loreDialog = document.getElementById('lore-dialog');
 
+  const CloudSync = (() => {
+    function getCloud() {
+      const w = window.Telegram?.WebApp;
+      if (!w?.CloudStorage) return null;
+      if (typeof w.isVersionAtLeast === 'function' && !w.isVersionAtLeast('6.9')) return null;
+      return w.CloudStorage;
+    }
+    function set(key, value) {
+      try {
+        getCloud()?.setItem(key, String(value), () => {});
+      } catch (_) {}
+    }
+    function remove(key) {
+      try {
+        getCloud()?.removeItem(key, () => {});
+      } catch (_) {}
+    }
+    function pullInitial() {
+      const cs = getCloud();
+      if (!cs) return;
+      try {
+        cs.getItems([STORAGE_KEY, VOLUME_KEY], (err, vals) => {
+          if (err || !vals) return;
+          if (vals[STORAGE_KEY]) {
+            try {
+              const cloudArr = JSON.parse(vals[STORAGE_KEY]);
+              if (Array.isArray(cloudArr)) {
+                let changed = false;
+                cloudArr.forEach((rawId) => {
+                  const num = Number(rawId);
+                  if (validDayIds.has(num) && !openedIds.has(num)) {
+                    openedIds.add(num);
+                    changed = true;
+                  }
+                });
+                if (changed) {
+                  try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify([...openedIds]));
+                  } catch (_) {}
+                  renderGrid();
+                  updateProgressUI();
+                }
+              }
+            } catch (_) {}
+          } else if (openedIds.size > 0) {
+            set(STORAGE_KEY, JSON.stringify([...openedIds]));
+          }
+
+          let hasLocalVol = false;
+          try {
+            hasLocalVol = localStorage.getItem(VOLUME_KEY) !== null;
+          } catch (_) {}
+          if (!hasLocalVol && vals[VOLUME_KEY] !== undefined && vals[VOLUME_KEY] !== '') {
+            const cv = Number(vals[VOLUME_KEY]);
+            if (Number.isFinite(cv) && cv >= 0 && cv <= 1) {
+              DailyMusic.setSyncedVolume(cv);
+            }
+          }
+        });
+      } catch (_) {}
+    }
+    return { set, remove, pullInitial };
+  })();
+
+  let appReadyForCloud = false;
   let tg = null;
   let tgInitialized = false;
   function initTelegram() {
@@ -25,6 +91,7 @@
         if (loreDialog?.open) closeTopLayer(loreDialog);
         else if (dialog?.open) closeTopLayer(dialog);
       });
+      if (appReadyForCloud) CloudSync.pullInitial();
     } catch (_) {}
   }
   initTelegram();
@@ -450,6 +517,7 @@
           try {
             localStorage.setItem(VOLUME_KEY, String(savedVol));
           } catch (_) {}
+          CloudSync.set(VOLUME_KEY, String(savedVol));
           if (userMuted) {
             applyAllVolumes();
             safePause(menuCh.audio);
@@ -528,6 +596,7 @@
           try {
             localStorage.setItem(VOLUME_KEY, String(savedVol));
           } catch (_) {}
+          CloudSync.set(VOLUME_KEY, String(savedVol));
         }
         unlockedOnce = true;
         reconcile({ menuFadeInMs: 800, cardFadeInMs: 700 });
@@ -557,7 +626,17 @@
       }
     }
 
-    return { init, toggle, enterCard, exitCard, setVideoPlaying, setStage, suspend, resume };
+    function setSyncedVolume(v) {
+      savedVol = Math.min(1, Math.max(0, Number(v)));
+      userMuted = savedVol === 0;
+      try {
+        localStorage.setItem(VOLUME_KEY, String(savedVol));
+      } catch (_) {}
+      applyAllVolumes();
+      syncButtonUI();
+    }
+
+    return { init, toggle, enterCard, exitCard, setVideoPlaying, setStage, suspend, resume, setSyncedVolume };
   })();
 
   // ==========================================================================
@@ -998,15 +1077,31 @@
   } catch (_) {}
 
   function saveOpened() {
+    const serialized = JSON.stringify([...openedIds]);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([...openedIds]));
+      localStorage.setItem(STORAGE_KEY, serialized);
     } catch (_) {}
+    CloudSync.set(STORAGE_KEY, serialized);
   }
 
   const urlParams = new URLSearchParams(window.location.search);
-  const showAuthorToolbar = Boolean(CONFIG.previewToolbar || urlParams.get('preview') === '1');
-  let bypassDateLocks = showAuthorToolbar;
+  let devMenuVisible = Boolean(CONFIG.previewToolbar || urlParams.get('preview') === '1');
+  let bypassDateLocks = devMenuVisible;
   let isMergedView = false;
+  let secretTapStepAt = 0;
+  let secretKeyStepAt = 0;
+
+  function setDevMenuOpen(open) {
+    devMenuVisible = Boolean(open);
+    bypassDateLocks = devMenuVisible;
+    const toolbar = document.getElementById('author-toolbar');
+    if (toolbar) toolbar.hidden = !devMenuVisible;
+    if (!devMenuVisible) {
+      applyWeatherStage(computeAutoWeatherStage(), { resetAccum: true });
+    }
+    updateToolbarUI();
+    renderGrid();
+  }
 
   function isDayUnlocked(day) {
     if (bypassDateLocks) return true;
@@ -1222,11 +1317,8 @@
       CONFIG.hero.lorePopupText || '';
 
     const toolbar = document.getElementById('author-toolbar');
-    if (!showAuthorToolbar) {
-      toolbar.hidden = true;
-    } else {
-      updateToolbarUI();
-    }
+    if (toolbar) toolbar.hidden = !devMenuVisible;
+    updateToolbarUI();
   }
 
   function updateToolbarUI() {
@@ -1328,6 +1420,21 @@
       haptic('light');
       spawnMergedFirework?.(event?.clientX, event?.clientY);
       return;
+    }
+
+    // Секретное открытие/скрытие меню разработчика: нажать 02 → 05 в течение 6 секунд
+    const now = Date.now();
+    if (day.numLabel === '02') {
+      secretTapStepAt = now;
+    } else if (day.numLabel === '05' && secretTapStepAt > 0 && now - secretTapStepAt <= 6000) {
+      secretTapStepAt = 0;
+      const nextOpen = !devMenuVisible;
+      setDevMenuOpen(nextOpen);
+      haptic('success');
+      showToast(nextOpen ? 'Меню разработчика открыто' : 'Режим Маши: замки по датам');
+      return;
+    } else {
+      secretTapStepAt = 0;
     }
 
     if (!isDayUnlocked(day)) {
@@ -2658,6 +2765,7 @@
       let brushColor = '#111113';
       let brushSize = 14;
       let isEraser = false;
+      let activeStamp = '';
       let drawing = false;
       let activePointerId = null;
       let lastPt = null;
@@ -2693,6 +2801,14 @@
               <button type="button" id="paint-bg-btn" class="paint-tool-btn" aria-label="Сменить фон холста">Тёмный</button>
               <button type="button" id="paint-undo-btn" class="paint-tool-btn" aria-label="Отменить последний штрих">↩</button>
               <button type="button" id="paint-clear-btn" class="paint-tool-btn" aria-label="Очистить холст">✕</button>
+            </div>
+          </div>
+          <div class="paint-tools">
+            <span class="paint-stamps-lbl">Штампы:</span>
+            <div class="paint-tool-group" role="group" aria-label="Штампы">
+              <button type="button" class="paint-tool-btn paint-stamp-btn" data-stamp="paw" aria-pressed="false">🐾 Ричи</button>
+              <button type="button" class="paint-tool-btn paint-stamp-btn" data-stamp="67" aria-pressed="false">67</button>
+              <button type="button" class="paint-tool-btn paint-stamp-btn" data-stamp="heart" aria-pressed="false">♥</button>
             </div>
           </div>
         </div>
@@ -2757,11 +2873,68 @@
         }, 3200);
       }
 
+      function savePaintState() {
+        if (!canvas) return;
+        try {
+          localStorage.setItem(
+            PAINT_SAVE_KEY,
+            JSON.stringify({ bg: bgColor, dataUrl: canvas.toDataURL('image/png') })
+          );
+        } catch (_) {}
+      }
+
+      function drawStamp(kind, x, y) {
+        if (!ctx) return;
+        const sc = brushSize <= 6 ? 0.78 : brushSize >= 30 ? 1.55 : 1.12;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = brushColor;
+
+        if (kind === 'paw') {
+          ctx.scale(sc, sc);
+          ctx.beginPath();
+          ctx.ellipse(0, 12, 16, 12, 0, 0, Math.PI * 2);
+          ctx.fill();
+          [
+            [-18, -8, 6.5, 8.5, -0.35],
+            [-7, -19, 6.5, 9, -0.12],
+            [7, -19, 6.5, 9, 0.12],
+            [18, -8, 6.5, 8.5, 0.35]
+          ].forEach(([tx, ty, rx, ry, rot]) => {
+            ctx.beginPath();
+            ctx.ellipse(tx, ty, rx, ry, rot, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        } else if (kind === '67') {
+          ctx.rotate(-0.08);
+          ctx.font = `800 ${Math.round(52 * sc)}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('67', 0, 2);
+        } else if (kind === 'heart') {
+          const s = 1.15 * sc;
+          ctx.scale(s, s);
+          ctx.beginPath();
+          ctx.moveTo(0, 18);
+          ctx.bezierCurveTo(-28, 2, -26, -24, 0, -9);
+          ctx.bezierCurveTo(26, -24, 28, 2, 0, 18);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       function syncToolUI() {
-        brushBtn?.classList.toggle('is-active', !isEraser);
-        brushBtn?.setAttribute('aria-pressed', String(!isEraser));
+        const brushMode = !isEraser && !activeStamp;
+        brushBtn?.classList.toggle('is-active', brushMode);
+        brushBtn?.setAttribute('aria-pressed', String(brushMode));
         eraserBtn?.classList.toggle('is-active', isEraser);
         eraserBtn?.setAttribute('aria-pressed', String(isEraser));
+        container.querySelectorAll('.paint-stamp-btn').forEach((stb) => {
+          const active = stb.dataset.stamp === activeStamp;
+          stb.classList.toggle('is-active', active);
+          stb.setAttribute('aria-pressed', String(active));
+        });
         container.querySelectorAll('.paint-swatch').forEach((sw) => {
           const active = sw.dataset.color === brushColor && !isEraser;
           sw.classList.toggle('is-active', active);
@@ -2802,11 +2975,39 @@
       }
 
       fillBackground(bgColor);
+      try {
+        const rawPaint = localStorage.getItem(PAINT_SAVE_KEY);
+        if (rawPaint) {
+          const saved = JSON.parse(rawPaint);
+          if (saved?.bg) {
+            bgColor = saved.bg;
+            fillBackground(bgColor);
+            if (bgColor === '#111113' && brushColor === '#111113') brushColor = '#f2f2f4';
+          }
+          if (saved?.dataUrl && ctx && canvas) {
+            const restored = new Image();
+            restored.onload = () => {
+              ctx.drawImage(restored, 0, 0, canvas.width, canvas.height);
+            };
+            restored.src = saved.dataUrl;
+          }
+        }
+      } catch (_) {}
       syncToolUI();
 
       container.querySelectorAll('.paint-swatch').forEach((sw) => {
         sw.addEventListener('click', () => {
           brushColor = sw.dataset.color || '#111113';
+          isEraser = false;
+          haptic('light');
+          syncToolUI();
+        });
+      });
+
+      container.querySelectorAll('.paint-stamp-btn').forEach((stb) => {
+        stb.addEventListener('click', () => {
+          const kind = stb.dataset.stamp || '';
+          activeStamp = activeStamp === kind ? '' : kind;
           isEraser = false;
           haptic('light');
           syncToolUI();
@@ -2823,12 +3024,14 @@
 
       brushBtn?.addEventListener('click', () => {
         isEraser = false;
+        activeStamp = '';
         haptic('light');
         syncToolUI();
       });
 
       eraserBtn?.addEventListener('click', () => {
         isEraser = true;
+        activeStamp = '';
         haptic('light');
         syncToolUI();
       });
@@ -2842,6 +3045,7 @@
         } else if (bgColor === '#f6f6f8' && brushColor === '#f2f2f4') {
           brushColor = '#111113';
         }
+        savePaintState();
         haptic('light');
         syncToolUI();
       });
@@ -2850,12 +3054,14 @@
         if (!ctx || undoStack.length === 0) return;
         const prev = undoStack.pop();
         ctx.putImageData(prev, 0, 0);
+        savePaintState();
         haptic('light');
       });
 
       clearBtn?.addEventListener('click', () => {
         pushUndo();
         fillBackground(bgColor);
+        savePaintState();
         haptic('medium');
         showStatus('Холст очищен');
       });
@@ -2864,9 +3070,16 @@
         if (!ctx || drawing) return;
         e.preventDefault();
         pushUndo();
+        const pt = getCanvasPoint(e);
+        if (activeStamp) {
+          drawStamp(activeStamp, pt.x, pt.y);
+          markDayOpened(day.id);
+          savePaintState();
+          haptic('light');
+          return;
+        }
         activePointerId = e.pointerId;
         canvas.setPointerCapture?.(e.pointerId);
-        const pt = getCanvasPoint(e);
         drawing = true;
         lastPt = pt;
         midPt = pt;
@@ -2909,6 +3122,7 @@
         lastPt = null;
         midPt = null;
         markDayOpened(day.id);
+        savePaintState();
       }
 
       canvas?.addEventListener('pointerup', endStroke);
@@ -3547,11 +3761,39 @@
     updateProgressUI();
   });
 
+  document.getElementById('close-dev-btn')?.addEventListener('click', () => {
+    setDevMenuOpen(false);
+    haptic('light');
+    showToast('Режим Маши: замки по датам');
+  });
+
+  // Секретная клавиатурная комбинация 2 → 5 на ПК (когда модальные окна закрыты)
+  document.addEventListener('keydown', (e) => {
+    if (dialog?.open || loreDialog?.open) return;
+    if (e.target?.matches?.('input, textarea, select')) return;
+    const now = Date.now();
+    if (e.key === '2') {
+      secretKeyStepAt = now;
+    } else if (e.key === '5' && secretKeyStepAt > 0 && now - secretKeyStepAt <= 3000) {
+      secretKeyStepAt = 0;
+      const nextOpen = !devMenuVisible;
+      setDevMenuOpen(nextOpen);
+      haptic('success');
+      showToast(nextOpen ? 'Меню разработчика открыто' : 'Режим Маши: замки по датам');
+    } else {
+      secretKeyStepAt = 0;
+    }
+  });
+
   document.getElementById('reset-progress-btn')?.addEventListener('click', () => {
     openedIds.clear();
     isMergedView = false;
     document.getElementById('calendar-grid')?.classList.remove('is-merged');
     saveOpened();
+    CloudSync.remove(STORAGE_KEY);
+    try {
+      localStorage.removeItem(PAINT_SAVE_KEY);
+    } catch (_) {}
     haptic('medium');
     renderGrid();
     updateProgressUI();
@@ -3607,6 +3849,29 @@
     DailyMusic.suspend();
   });
 
+  function initSmartPreload() {
+    if (navigator.connection?.saveData) return;
+    const todayISO = getLocalISODate();
+    const targets = [];
+    const unlockedDays = CONFIG.days.filter((d) => d.unlockDate <= todayISO);
+    const nextDay = CONFIG.days.find((d) => d.unlockDate > todayISO);
+    if (unlockedDays.length) targets.push(unlockedDays[unlockedDays.length - 1]);
+    if (nextDay) targets.push(nextDay);
+
+    targets.forEach((d) => {
+      if (d?.trackSrc) {
+        const a = new Audio();
+        a.preload = 'metadata';
+        a.src = encodeURI(d.trackSrc);
+      }
+      const firstSlide = d?.payload?.slides?.[0]?.src;
+      if (firstSlide) {
+        const img = new Image();
+        img.src = encodeURI(firstSlide);
+      }
+    });
+  }
+
   hydrateHero();
   renderGrid();
   applyWeatherStage(weatherStage, { resetAccum: true });
@@ -3614,4 +3879,11 @@
   setInterval(checkMidnightRollover, 15000);
   initSnowCanvas();
   DailyMusic.init(weatherStage);
+  appReadyForCloud = true;
+  CloudSync.pullInitial();
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(initSmartPreload, { timeout: 2500 });
+  } else {
+    setTimeout(initSmartPreload, 2000);
+  }
 })();

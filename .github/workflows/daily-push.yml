@@ -1,0 +1,33 @@
+name: Daily Advent Push
+
+on:
+  schedule:
+    # 09:00 UTC = 12:00 МСК (с 29 декабря по 7 января)
+    - cron: '0 9 29-31 12 *'
+    - cron: '0 9 1-7 1 *'
+  workflow_dispatch:
+    inputs:
+      test_date:
+        description: 'Дата для теста (например 2026-12-29), пусто = сегодня по МСК'
+        required: false
+        type: string
+
+jobs:
+  send-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Send daily notification
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MINI_APP_URL: 'https://nickkarseka-alt.github.io/advent/'
+          TEST_DATE: ${{ inputs.test_date }}
+        run: node scripts/send-daily-push.mjs
