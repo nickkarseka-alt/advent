@@ -2022,3 +2022,183 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
   color: #d4d4d8;
   animation: pop-after-video 0.26s ease both;
 }
+
+/* День 8: Мини-Paint (давай порисуем) */
+.paint-toolbar {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.paint-colors {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+}
+
+.paint-swatch {
+  appearance: none;
+  padding: 0;
+  min-inline-size: 26px;
+  min-block-size: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.paint-swatch.is-active {
+  transform: scale(1.12);
+  border-color: var(--white);
+  box-shadow: 0 0 0 2px var(--burgundy-bright);
+}
+
+.paint-swatch:focus-visible,
+.paint-tool-btn:focus-visible {
+  outline: 2px solid var(--white);
+  outline-offset: 2px;
+}
+
+.paint-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.paint-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.paint-tool-btn {
+  appearance: none;
+  min-inline-size: 30px;
+  min-block-size: 30px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--white);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: background-color 0.14s ease, border-color 0.14s ease, scale 120ms ease-out;
+}
+
+.paint-tool-btn:active {
+  scale: 0.96;
+}
+
+.paint-tool-btn.is-active {
+  background: var(--burgundy);
+  border-color: var(--burgundy-bright);
+}
+
+.paint-size-dot {
+  display: block;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.paint-canvas-wrap {
+  width: 100%;
+  max-width: 340px;
+  aspect-ratio: 1 / 1;
+  margin: 10px auto 0;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: #f6f6f8;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+
+.paint-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.paint-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.paint-status {
+  margin-top: 8px;
+  min-height: 18px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #f4a4b2;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.paint-status.is-shown {
+  opacity: 1;
+}
+
+.paint-preview {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--burgundy-bright);
+  animation: pop-after-video 0.26s ease both;
+}
+
+.paint-preview__badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--burgundy);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--white);
+}
+
+.paint-export-img {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  aspect-ratio: 1 / 1;
+  margin: 8px auto;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+}
+
+.paint-preview__hint {
+  font-size: 12px;
+  color: #c8c8d0;
+  text-align: center;
+  line-height: 1.4;
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paint-swatch {
+    transition: border-color 0.14s ease, box-shadow 0.14s ease;
+  }
+  .paint-swatch.is-active {
+    transform: none;
+  }
+  .paint-preview {
+    animation: cheap-fade-calm 0.2s ease both;
+  }
+}

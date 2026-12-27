@@ -3366,6 +3366,353 @@
       };
     },
 
+    'paint-studio'(day, container) {
+      const p = day.payload;
+      const COLORS = [
+        { hex: '#111113', name: 'Чёрный' },
+        { hex: '#f2f2f4', name: 'Белый' },
+        { hex: '#8f1829', name: 'Бордовый' },
+        { hex: '#ef4444', name: 'Красный' },
+        { hex: '#f59e0b', name: 'Оранжевый' },
+        { hex: '#fde047', name: 'Жёлтый' },
+        { hex: '#22c55e', name: 'Зелёный' },
+        { hex: '#38bdf8', name: 'Голубой' },
+        { hex: '#c084fc', name: 'Фиолетовый' },
+        { hex: '#f472b6', name: 'Розовый' }
+      ];
+      const SIZES = [
+        { id: 's', label: 'S', px: 6, dot: 5 },
+        { id: 'm', label: 'M', px: 14, dot: 9 },
+        { id: 'l', label: 'L', px: 30, dot: 13 }
+      ];
+
+      let bgColor = '#f6f6f8';
+      let brushColor = '#111113';
+      let brushSize = 14;
+      let isEraser = false;
+      let drawing = false;
+      let lastPt = null;
+      let midPt = null;
+      let statusTimer = null;
+      let lastMessage = '';
+      const undoStack = [];
+      const MAX_UNDO = 20;
+
+      container.innerHTML = `
+        <div class="card-box seq-reveal">
+          <p>${p.intro}</p>
+        </div>
+        <div class="paint-toolbar">
+          <div class="paint-colors" role="group" aria-label="Цвета кисти">
+            ${COLORS.map(
+              (c) =>
+                `<button type="button" class="paint-swatch${c.hex === brushColor ? ' is-active' : ''}" data-color="${c.hex}" style="background:${c.hex}" aria-label="${c.name}" aria-pressed="${c.hex === brushColor}"></button>`
+            ).join('')}
+          </div>
+          <div class="paint-tools">
+            <div class="paint-tool-group" role="group" aria-label="Инструмент">
+              <button type="button" id="paint-brush-btn" class="paint-tool-btn is-active" aria-pressed="true">Кисть</button>
+              <button type="button" id="paint-eraser-btn" class="paint-tool-btn" aria-pressed="false">Ластик</button>
+            </div>
+            <div class="paint-tool-group" role="group" aria-label="Размер кисти">
+              ${SIZES.map(
+                (s) =>
+                  `<button type="button" class="paint-tool-btn paint-size-btn${s.px === brushSize ? ' is-active' : ''}" data-size="${s.px}" aria-label="Размер ${s.label}" aria-pressed="${s.px === brushSize}"><span class="paint-size-dot" style="width:${s.dot}px;height:${s.dot}px" aria-hidden="true"></span></button>`
+              ).join('')}
+            </div>
+            <div class="paint-tool-group">
+              <button type="button" id="paint-bg-btn" class="paint-tool-btn" aria-label="Сменить фон холста">Тёмный</button>
+              <button type="button" id="paint-undo-btn" class="paint-tool-btn" aria-label="Отменить последний штрих">↩</button>
+              <button type="button" id="paint-clear-btn" class="paint-tool-btn" aria-label="Очистить холст">✕</button>
+            </div>
+          </div>
+        </div>
+        <div class="paint-canvas-wrap" id="paint-canvas-wrap">
+          <canvas id="paint-canvas" class="paint-canvas" width="720" height="720" aria-label="Холст для рисования"></canvas>
+        </div>
+        <div class="paint-actions">
+          <button type="button" id="paint-copy-btn" class="btn-primary">${p.copyBtn || 'Скопировать картинку'}</button>
+          <button type="button" id="paint-share-btn" class="btn-primary btn-secondary">${p.shareBtn || 'Отправить / сохранить'}</button>
+        </div>
+        <div id="paint-status" class="paint-status" role="status" aria-live="polite"></div>
+        <div id="paint-preview" class="paint-preview" hidden>
+          <span class="paint-preview__badge">ГОТОВАЯ КАРТИНКА · МОЖНО ОТПРАВИТЬ</span>
+          <img id="paint-export-img" class="paint-export-img" alt="Готовый рисунок">
+          <p class="paint-preview__hint">${p.previewHint || 'Зажми картинку пальцем (или ПКМ на компе) → «Скопировать / Сохранить картинку» и кидай в любой чат!'}</p>
+        </div>
+      `;
+
+      const canvas = container.querySelector('#paint-canvas');
+      const wrap = container.querySelector('#paint-canvas-wrap');
+      const brushBtn = container.querySelector('#paint-brush-btn');
+      const eraserBtn = container.querySelector('#paint-eraser-btn');
+      const bgBtn = container.querySelector('#paint-bg-btn');
+      const undoBtn = container.querySelector('#paint-undo-btn');
+      const clearBtn = container.querySelector('#paint-clear-btn');
+      const copyBtn = container.querySelector('#paint-copy-btn');
+      const shareBtn = container.querySelector('#paint-share-btn');
+      const statusEl = container.querySelector('#paint-status');
+      const previewEl = container.querySelector('#paint-preview');
+      const previewImg = container.querySelector('#paint-export-img');
+      const ctx = canvas?.getContext('2d');
+
+      function fillBackground(color) {
+        if (!ctx || !canvas) return;
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (wrap) wrap.style.background = color;
+      }
+
+      function pushUndo() {
+        if (!ctx || !canvas) return;
+        try {
+          undoStack.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+          if (undoStack.length > MAX_UNDO) undoStack.shift();
+        } catch (_) {}
+      }
+
+      function showStatus(rawMsg) {
+        if (!statusEl) return;
+        clearTimeout(statusTimer);
+        let msg = rawMsg;
+        if (msg === lastMessage) msg += '\u00A0';
+        lastMessage = msg;
+        statusEl.textContent = '';
+        statusEl.classList.add('is-shown');
+        requestAnimationFrame(() => {
+          statusEl.textContent = msg;
+        });
+        statusTimer = setTimeout(() => {
+          statusEl.classList.remove('is-shown');
+          statusEl.textContent = '';
+        }, 3200);
+      }
+
+      function syncToolUI() {
+        brushBtn?.classList.toggle('is-active', !isEraser);
+        brushBtn?.setAttribute('aria-pressed', String(!isEraser));
+        eraserBtn?.classList.toggle('is-active', isEraser);
+        eraserBtn?.setAttribute('aria-pressed', String(isEraser));
+        container.querySelectorAll('.paint-swatch').forEach((sw) => {
+          const active = sw.dataset.color === brushColor && !isEraser;
+          sw.classList.toggle('is-active', active);
+          sw.setAttribute('aria-pressed', String(active));
+        });
+        container.querySelectorAll('.paint-size-btn').forEach((sb) => {
+          const active = Number(sb.dataset.size) === brushSize;
+          sb.classList.toggle('is-active', active);
+          sb.setAttribute('aria-pressed', String(active));
+        });
+        if (bgBtn) {
+          bgBtn.textContent = bgColor === '#f6f6f8' ? 'Тёмный' : 'Светлый';
+        }
+      }
+
+      function getCanvasPoint(e) {
+        const r = canvas.getBoundingClientRect();
+        return {
+          x: ((e.clientX - r.left) / r.width) * canvas.width,
+          y: ((e.clientY - r.top) / r.height) * canvas.height
+        };
+      }
+
+      function updatePreviewImage() {
+        if (!canvas || !previewImg || !previewEl) return;
+        previewImg.src = canvas.toDataURL('image/png');
+        previewEl.hidden = false;
+      }
+
+      function canvasToBlob() {
+        return new Promise((resolve, reject) => {
+          if (!canvas) return reject(new Error('No canvas'));
+          canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error('Export failed'));
+          }, 'image/png');
+        });
+      }
+
+      fillBackground(bgColor);
+      syncToolUI();
+
+      container.querySelectorAll('.paint-swatch').forEach((sw) => {
+        sw.addEventListener('click', () => {
+          brushColor = sw.dataset.color || '#111113';
+          isEraser = false;
+          haptic('light');
+          syncToolUI();
+        });
+      });
+
+      container.querySelectorAll('.paint-size-btn').forEach((sb) => {
+        sb.addEventListener('click', () => {
+          brushSize = Number(sb.dataset.size) || 14;
+          haptic('light');
+          syncToolUI();
+        });
+      });
+
+      brushBtn?.addEventListener('click', () => {
+        isEraser = false;
+        haptic('light');
+        syncToolUI();
+      });
+
+      eraserBtn?.addEventListener('click', () => {
+        isEraser = true;
+        haptic('light');
+        syncToolUI();
+      });
+
+      bgBtn?.addEventListener('click', () => {
+        pushUndo();
+        bgColor = bgColor === '#f6f6f8' ? '#111113' : '#f6f6f8';
+        fillBackground(bgColor);
+        if (bgColor === '#111113' && brushColor === '#111113') {
+          brushColor = '#f2f2f4';
+        } else if (bgColor === '#f6f6f8' && brushColor === '#f2f2f4') {
+          brushColor = '#111113';
+        }
+        haptic('light');
+        syncToolUI();
+      });
+
+      undoBtn?.addEventListener('click', () => {
+        if (!ctx || undoStack.length === 0) return;
+        const prev = undoStack.pop();
+        ctx.putImageData(prev, 0, 0);
+        haptic('light');
+      });
+
+      clearBtn?.addEventListener('click', () => {
+        pushUndo();
+        fillBackground(bgColor);
+        haptic('medium');
+        showStatus('Холст очищен');
+      });
+
+      canvas?.addEventListener('pointerdown', (e) => {
+        if (!ctx) return;
+        e.preventDefault();
+        pushUndo();
+        canvas.setPointerCapture?.(e.pointerId);
+        const pt = getCanvasPoint(e);
+        drawing = true;
+        lastPt = pt;
+        midPt = pt;
+
+        const color = isEraser ? bgColor : brushColor;
+        const width = isEraser ? brushSize * 1.4 : brushSize;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, width / 2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      canvas?.addEventListener('pointermove', (e) => {
+        if (!drawing || !ctx) return;
+        e.preventDefault();
+        const pt = getCanvasPoint(e);
+        const nextMid = {
+          x: (lastPt.x + pt.x) / 2,
+          y: (lastPt.y + pt.y) / 2
+        };
+
+        ctx.strokeStyle = isEraser ? bgColor : brushColor;
+        ctx.lineWidth = isEraser ? brushSize * 1.4 : brushSize;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(midPt.x, midPt.y);
+        ctx.quadraticCurveTo(lastPt.x, lastPt.y, nextMid.x, nextMid.y);
+        ctx.stroke();
+
+        lastPt = pt;
+        midPt = nextMid;
+      });
+
+      function endStroke() {
+        if (!drawing) return;
+        drawing = false;
+        lastPt = null;
+        midPt = null;
+        markDayOpened(day.id);
+      }
+
+      canvas?.addEventListener('pointerup', endStroke);
+      canvas?.addEventListener('pointercancel', endStroke);
+
+      copyBtn?.addEventListener('click', async () => {
+        markDayOpened(day.id);
+        updatePreviewImage();
+
+        let copied = false;
+        if (navigator.clipboard?.write && typeof window.ClipboardItem === 'function') {
+          try {
+            const blobPromise = canvasToBlob();
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
+            copied = true;
+          } catch (_) {
+            try {
+              const blob = await canvasToBlob();
+              await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+              copied = true;
+            } catch (_) {}
+          }
+        }
+
+        if (copied) {
+          haptic('success');
+          showStatus('Скопировано! Вставь картинку в любой чат');
+        } else {
+          haptic('light');
+          showStatus('Зажми картинку ниже → «Скопировать» или жми «Отправить»');
+          previewEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+
+      shareBtn?.addEventListener('click', async () => {
+        markDayOpened(day.id);
+        updatePreviewImage();
+
+        try {
+          const blob = await canvasToBlob();
+          const file = new File([blob], 'makmafya-art.png', { type: 'image/png' });
+          if (navigator.share && navigator.canShare?.({ files: [file] })) {
+            try {
+              await navigator.share({ files: [file], title: 'Мой рисунок' });
+              haptic('success');
+              showStatus('Отправлено!');
+              return;
+            } catch (err) {
+              if (err?.name === 'AbortError') return;
+            }
+          }
+
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'makmafya-art.png';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          haptic('success');
+          showStatus('Картинка сохранена! Можно также скопировать рисунок ниже');
+          previewEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } catch (_) {
+          haptic('light');
+          showStatus('Зажми картинку ниже → «Сохранить» или «Скопировать»');
+          previewEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+
+      return () => {
+        clearTimeout(statusTimer);
+        drawing = false;
+      };
+    },
+
     'brick-shift'(day, container) {
       const p = day.payload;
       const target = p.target || 15;
