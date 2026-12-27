@@ -2699,21 +2699,891 @@
       });
     },
 
+    'body-scanner'(day, container) {
+      const p = day.payload;
+      const steps = p.steps || [];
+      let rafId = null;
+      let active = true;
+
+      function renderStart() {
+        container.innerHTML = `
+          <div class="card-box seq-reveal">
+            <p>${p.intro}</p>
+          </div>
+          <div style="margin-top:12px">
+            <button type="button" id="scan-start-btn" class="btn-primary">${p.startBtn || 'проверить состояние'}</button>
+          </div>
+        `;
+        container.querySelector('#scan-start-btn')?.addEventListener('click', () => {
+          haptic('medium');
+          startScan();
+        });
+      }
+
+      function renderResult() {
+        markDayOpened(day.id);
+        haptic('success');
+        const metricsHtml = (p.metrics || [])
+          .map(
+            (m) => `
+              <div class="scan-metric">
+                <div class="scan-metric__val">${m.value}</div>
+                <div class="scan-metric__lbl">${m.label}</div>
+              </div>
+            `
+          )
+          .join('');
+        container.innerHTML = `
+          <div class="coupon-card seq-reveal">
+            <span class="coupon-card__badge">${p.stamp}</span>
+            <div class="scan-metrics">${metricsHtml}</div>
+            <p class="coupon-card__desc" style="margin-bottom:0">${p.verdict}</p>
+          </div>
+          <div style="margin-top:12px">
+            <button type="button" id="scan-replay-btn" class="btn-primary btn-secondary">просканировать ещё раз</button>
+          </div>
+        `;
+        container.querySelector('#scan-replay-btn')?.addEventListener('click', () => {
+          haptic('light');
+          startScan();
+        });
+      }
+
+      function startScan() {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        container.innerHTML = `
+          <div class="scan-panel seq-reveal">
+            <div class="scan-head">
+              <span>СКАНИРОВАНИЕ...</span>
+              <span id="scan-pct">0%</span>
+            </div>
+            <progress id="scan-progress" class="noir-progress" max="100" value="0" aria-label="Прогресс диагностики организма"></progress>
+            <div id="scan-status-lbl" class="scan-status" role="status" aria-live="polite">${steps[0]?.text || ''}</div>
+            <div id="scan-log" class="scan-log"></div>
+          </div>
+        `;
+
+        const progressEl = container.querySelector('#scan-progress');
+        const pctEl = container.querySelector('#scan-pct');
+        const statusEl = container.querySelector('#scan-status-lbl');
+        const logEl = container.querySelector('#scan-log');
+
+        const DURATION_MS = 4500;
+        const startAt = performance.now();
+        let nextStepIdx = 0;
+
+        function tick(now) {
+          if (!active) return;
+          const elapsed = now - startAt;
+          const pct = Math.min(100, (elapsed / DURATION_MS) * 100);
+          const rounded = Math.round(pct);
+
+          if (progressEl) progressEl.value = pct;
+          if (pctEl) pctEl.textContent = `${rounded}%`;
+
+          while (nextStepIdx < steps.length && pct >= steps[nextStepIdx].pct) {
+            const st = steps[nextStepIdx];
+            if (statusEl) statusEl.textContent = st.text;
+            if (logEl) {
+              const row = document.createElement('div');
+              row.className = 'scan-log__item';
+              row.innerHTML = `<span class="scan-log__ok">[OK]</span><span>${st.text}</span>`;
+              logEl.appendChild(row);
+            }
+            if (nextStepIdx > 0 && nextStepIdx < steps.length - 1) {
+              haptic('light');
+            }
+            nextStepIdx += 1;
+          }
+
+          if (pct < 100) {
+            rafId = requestAnimationFrame(tick);
+          } else {
+            rafId = null;
+            setTimeout(() => {
+              if (active) renderResult();
+            }, 380);
+          }
+        }
+
+        rafId = requestAnimationFrame(tick);
+      }
+
+      renderStart();
+
+      return () => {
+        active = false;
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      };
+    },
+
+    'combo-catcher'(day, container) {
+      const p = day.payload;
+      let running = false;
+      let countdown = null;
+      let rafId = null;
+      const target = p.targetScore || 10;
+      const durationSec = p.durationSec || 22;
+
+      function clearLoop() {
+        running = false;
+        if (countdown) {
+          clearInterval(countdown);
+          countdown = null;
+        }
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
+      function renderIntro() {
+        clearLoop();
+        container.innerHTML = `
+          <div class="card-box seq-reveal">
+            <p>${p.intro}</p>
+            <div class="combo-legend">
+              <span class="combo-legend__chip">🥤 +1</span>
+              <span class="combo-legend__chip">🥨 +1</span>
+              <span class="combo-legend__chip combo-legend__chip--bad">⏰ -1</span>
+              <span class="combo-legend__chip combo-legend__chip--bad">🧱 -1</span>
+            </div>
+          </div>
+          <div style="margin-top:12px">
+            <button type="button" id="combo-start-btn" class="btn-primary">погнали</button>
+          </div>
+        `;
+        container.querySelector('#combo-start-btn')?.addEventListener('click', () => {
+          haptic('medium');
+          startGame();
+        });
+      }
+
+      function renderWin() {
+        clearLoop();
+        markDayOpened(day.id);
+        haptic('success');
+        container.innerHTML = `
+          <div class="coupon-card seq-reveal">
+            <span class="coupon-card__badge">${p.winBadge}</span>
+            <h2 class="coupon-card__title">${p.winTitle}</h2>
+            <p class="coupon-card__desc" style="margin-bottom:0">${p.winDesc}</p>
+          </div>
+          <div style="margin-top:12px">
+            <button type="button" id="combo-replay-btn" class="btn-primary btn-secondary">сыграть ещё раз</button>
+          </div>
+        `;
+        container.querySelector('#combo-replay-btn')?.addEventListener('click', startGame);
+      }
+
+      function renderLose(score) {
+        clearLoop();
+        haptic('warning');
+        const msg = (p.loseText || 'Собрано {score} из {target}.')
+          .replace('{score}', String(score))
+          .replace('{target}', String(target));
+        container.innerHTML = `
+          <div class="card-box seq-reveal" style="text-align:center">
+            <p style="margin-bottom:14px">${msg}</p>
+            <button type="button" id="combo-retry-btn" class="btn-primary">реванш</button>
+          </div>
+        `;
+        container.querySelector('#combo-retry-btn')?.addEventListener('click', startGame);
+      }
+
+      function startGame() {
+        clearLoop();
+        running = true;
+        let score = 0;
+        let timeLeft = durationSec;
+
+        container.innerHTML = `
+          <div class="minigame-hud">
+            <span id="combo-score">КОМБО: 0 / ${target}</span>
+            <span id="combo-timer">00:${String(timeLeft).padStart(2, '0')}</span>
+          </div>
+          <canvas class="minigame-canvas minigame-canvas--combo" id="combo-canvas"></canvas>
+          <p style="text-align:center;font-size:11.5px;margin:8px 0 0;color:var(--grey)">
+            Тапай по 🥤 и 🥨 · избегай ⏰ и 🧱
+          </p>
+        `;
+
+        requestAnimationFrame(() => {
+          if (!running) return;
+          const canvas = container.querySelector('#combo-canvas');
+          if (!canvas) return;
+          const r = canvas.getBoundingClientRect();
+          const w = (canvas.width = Math.max(270, Math.floor(r.width)));
+          const h = (canvas.height = 256);
+          const ctx = canvas.getContext('2d');
+          const scoreEl = container.querySelector('#combo-score');
+          const timerEl = container.querySelector('#combo-timer');
+
+          const GOOD_ICONS = ['🥤', '🥨'];
+          const BAD_ICONS = ['⏰', '🧱'];
+          const tokens = [];
+          const pops = [];
+
+          function spawnToken() {
+            const isBad = Math.random() < 0.34;
+            const pool = isBad ? BAD_ICONS : GOOD_ICONS;
+            tokens.push({
+              x: 28 + Math.random() * (w - 56),
+              y: -26 - Math.random() * 40,
+              vy: 1.45 + Math.random() * 1.15,
+              r: 22,
+              isBad,
+              icon: pool[Math.floor(Math.random() * pool.length)]
+            });
+          }
+
+          for (let i = 0; i < 4; i++) {
+            spawnToken();
+            tokens[i].y -= i * 52;
+          }
+
+          countdown = setInterval(() => {
+            if (!running) {
+              clearInterval(countdown);
+              countdown = null;
+              return;
+            }
+            timeLeft -= 1;
+            if (timerEl) timerEl.textContent = `00:${String(Math.max(0, timeLeft)).padStart(2, '0')}`;
+            if (timeLeft <= 0 && score < target) {
+              renderLose(score);
+            }
+          }, 1000);
+
+          canvas.addEventListener('pointerdown', (e) => {
+            if (!running) return;
+            const box = canvas.getBoundingClientRect();
+            const px = ((e.clientX - box.left) / box.width) * w;
+            const py = ((e.clientY - box.top) / box.height) * h;
+
+            for (let i = tokens.length - 1; i >= 0; i--) {
+              const t = tokens[i];
+              if (Math.hypot(px - t.x, py - t.y) <= 36) {
+                tokens.splice(i, 1);
+                if (t.isBad) {
+                  score = Math.max(0, score - 1);
+                  haptic('error');
+                  pops.push({ x: t.x, y: t.y, text: '-1', color: '#f4a4b2', life: 1, r: 10 });
+                } else {
+                  score += 1;
+                  haptic('light');
+                  pops.push({ x: t.x, y: t.y, text: '+1', color: '#f2f2f4', life: 1, r: 10 });
+                }
+                if (scoreEl) scoreEl.textContent = `КОМБО: ${score} / ${target}`;
+                spawnToken();
+                if (score >= target) {
+                  renderWin();
+                  return;
+                }
+                break;
+              }
+            }
+          });
+
+          function loop() {
+            if (!running) return;
+            ctx.clearRect(0, 0, w, h);
+
+            if (tokens.length < 5 && Math.random() < 0.055) spawnToken();
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            for (let i = tokens.length - 1; i >= 0; i--) {
+              const t = tokens[i];
+              t.y += t.vy;
+
+              ctx.fillStyle = t.isBad ? 'rgba(110, 18, 31, 0.42)' : 'rgba(255, 255, 255, 0.08)';
+              ctx.strokeStyle = t.isBad ? '#8f1829' : '#3a3a42';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+
+              ctx.font = '21px serif';
+              ctx.fillText(t.icon, t.x, t.y + 1);
+
+              if (t.y > h + 28) {
+                tokens.splice(i, 1);
+                spawnToken();
+              }
+            }
+
+            for (let i = pops.length - 1; i >= 0; i--) {
+              const pop = pops[i];
+              pop.y -= 1.25;
+              pop.r += 1.6;
+              pop.life -= 0.045;
+              if (pop.life <= 0) {
+                pops.splice(i, 1);
+                continue;
+              }
+              ctx.globalAlpha = pop.life;
+              ctx.strokeStyle = pop.color;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(pop.x, pop.y, pop.r, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.fillStyle = pop.color;
+              ctx.font = '600 13px "JetBrains Mono", monospace';
+              ctx.fillText(pop.text, pop.x, pop.y - 16);
+              ctx.globalAlpha = 1;
+            }
+
+            rafId = requestAnimationFrame(loop);
+          }
+
+          loop();
+        });
+      }
+
+      renderIntro();
+      return clearLoop;
+    },
+
+    'runaway-button'(day, container) {
+      const p = day.payload;
+      const dodges = p.dodges || [];
+      let dodgeIdx = 0;
+
+      function renderArena() {
+        dodgeIdx = 0;
+        container.innerHTML = `
+          <div class="card-box seq-reveal">
+            <p>${p.intro}</p>
+          </div>
+          <div class="runaway-arena" id="runaway-arena">
+            <button type="button" id="runaway-btn" class="runaway-btn">${p.initialBtn}</button>
+          </div>
+          <div id="runaway-quip" class="runaway-quip" role="status" aria-live="polite"></div>
+        `;
+
+        const arena = container.querySelector('#runaway-arena');
+        const btn = container.querySelector('#runaway-btn');
+        const quipEl = container.querySelector('#runaway-quip');
+        let curX = 0;
+        let curY = 0;
+
+        function placeCentered() {
+          if (!arena || !btn) return;
+          const ar = arena.getBoundingClientRect();
+          const br = btn.getBoundingClientRect();
+          curX = Math.max(12, Math.round((ar.width - br.width) / 2));
+          curY = Math.max(12, Math.round((ar.height - br.height) / 2));
+          btn.style.transform = `translate3d(${curX}px, ${curY}px, 0)`;
+        }
+
+        function placeRandomAway() {
+          if (!arena || !btn) return;
+          const ar = arena.getBoundingClientRect();
+          const br = btn.getBoundingClientRect();
+          const pad = 12;
+          const maxX = Math.max(pad, ar.width - br.width - pad);
+          const maxY = Math.max(pad, ar.height - br.height - pad);
+
+          let nx = curX;
+          let ny = curY;
+          for (let i = 0; i < 16; i++) {
+            const cx = pad + Math.random() * (maxX - pad);
+            const cy = pad + Math.random() * (maxY - pad);
+            if (Math.hypot(cx - curX, cy - curY) >= 70) {
+              nx = cx;
+              ny = cy;
+              break;
+            }
+            nx = cx;
+            ny = cy;
+          }
+          curX = Math.round(nx);
+          curY = Math.round(ny);
+          btn.style.transform = `translate3d(${curX}px, ${curY}px, 0)`;
+        }
+
+        requestAnimationFrame(placeCentered);
+
+        btn?.addEventListener('click', () => {
+          if (dodgeIdx < dodges.length) {
+            const step = dodges[dodgeIdx];
+            dodgeIdx += 1;
+            haptic('light');
+            btn.textContent = step.btn;
+            if (quipEl) quipEl.textContent = step.quip;
+            if (dodgeIdx === dodges.length) {
+              requestAnimationFrame(placeCentered);
+            } else {
+              requestAnimationFrame(placeRandomAway);
+            }
+            return;
+          }
+          renderSickNote();
+        });
+      }
+
+      function renderSickNote() {
+        markDayOpened(day.id);
+        haptic('success');
+        container.innerHTML = `
+          <div class="coupon-card seq-reveal">
+            <span class="coupon-card__badge">${p.noteBadge}</span>
+            <h2 class="coupon-card__title">${p.noteTitle}</h2>
+            <p class="coupon-card__desc">${p.noteBody}</p>
+            <div class="coupon-card__code">${p.noteSign}</div>
+          </div>
+          <div style="margin-top:12px">
+            <button type="button" id="runaway-replay-btn" class="btn-primary btn-secondary">погонять кнопку ещё раз</button>
+          </div>
+        `;
+        container.querySelector('#runaway-replay-btn')?.addEventListener('click', () => {
+          haptic('light');
+          renderArena();
+        });
+      }
+
+      renderArena();
+    },
+
+    'january-wheel'(day, container) {
+      const p = day.payload;
+      const sectors = p.sectors || [];
+      const count = sectors.length || 6;
+      const arc = (Math.PI * 2) / count;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      container.innerHTML = `
+        <div class="card-box seq-reveal">
+          <p>${p.intro}</p>
+        </div>
+        <div class="wheel-stage">
+          <div class="wheel-pointer" aria-hidden="true"></div>
+          <canvas id="wheel-canvas" class="wheel-canvas"></canvas>
+        </div>
+        <button type="button" id="wheel-spin-btn" class="btn-primary">${p.spinBtn || 'крутить колесо'}</button>
+        <div id="wheel-result" class="after-video-msg" hidden></div>
+      `;
+
+      const canvas = container.querySelector('#wheel-canvas');
+      const spinBtn = container.querySelector('#wheel-spin-btn');
+      const resultEl = container.querySelector('#wheel-result');
+      const FILLS = ['#141418', '#6e121f', '#232329'];
+
+      const size = 264;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (canvas) {
+        canvas.width = size * dpr;
+        canvas.height = size * dpr;
+      }
+      const ctx = canvas?.getContext('2d');
+      let angle = 0;
+      let spinning = false;
+      let alive = true;
+      let rafId = null;
+      let lastLandedIdx = -1;
+
+      function drawWheel(rot) {
+        if (!ctx) return;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, size, size);
+        const cx = size / 2;
+        const cy = size / 2;
+        const rad = size / 2 - 4;
+
+        ctx.translate(cx, cy);
+        ctx.rotate(rot);
+
+        for (let i = 0; i < count; i++) {
+          const a0 = i * arc;
+          const a1 = a0 + arc;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, rad, a0, a1);
+          ctx.closePath();
+          ctx.fillStyle = FILLS[i % FILLS.length];
+          ctx.fill();
+          ctx.strokeStyle = '#31313a';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.save();
+          ctx.rotate(a0 + arc / 2);
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#f2f2f4';
+          ctx.font = '600 11px Inter, sans-serif';
+          ctx.fillText(sectors[i]?.label || '', rad - 14, 0);
+          ctx.restore();
+        }
+
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fillStyle = '#f2f2f4';
+        ctx.fill();
+        ctx.strokeStyle = '#070708';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      drawWheel(angle);
+
+      spinBtn?.addEventListener('click', () => {
+        if (spinning || !sectors.length) return;
+        spinning = true;
+        spinBtn.disabled = true;
+        if (resultEl) resultEl.hidden = true;
+        haptic('medium');
+
+        let targetIdx = Math.floor(Math.random() * count);
+        if (count > 1 && targetIdx === lastLandedIdx) {
+          targetIdx = (targetIdx + 1 + Math.floor(Math.random() * (count - 1))) % count;
+        }
+
+        // Указатель сверху находится на угле -PI/2; вычисляем нужный сдвиг вращения
+        const targetMod = ((-Math.PI / 2 - (targetIdx + 0.5) * arc) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        const curMod = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        const deltaToTarget = (targetMod - curMod + Math.PI * 2) % (Math.PI * 2);
+        const extraTurns = reducedMotion ? 1 : 5 + Math.floor(Math.random() * 2);
+        const startAngle = angle;
+        const endAngle = startAngle + extraTurns * Math.PI * 2 + deltaToTarget;
+        const duration = reducedMotion ? 450 : 3600;
+        const startAt = performance.now();
+        let lastTickSector = -1;
+
+        function animateSpin(now) {
+          if (!alive) return;
+          const t = Math.min(1, (now - startAt) / duration);
+          const eased = 1 - Math.pow(1 - t, 3);
+          angle = startAngle + (endAngle - startAngle) * eased;
+          drawWheel(angle);
+
+          if (!reducedMotion && t < 0.96) {
+            const norm = ((-Math.PI / 2 - angle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+            const sec = Math.floor(norm / arc);
+            if (sec !== lastTickSector) {
+              lastTickSector = sec;
+              haptic('light');
+            }
+          }
+
+          if (t < 1) {
+            rafId = requestAnimationFrame(animateSpin);
+            return;
+          }
+
+          rafId = null;
+          spinning = false;
+          spinBtn.disabled = false;
+          spinBtn.textContent = p.respinBtn || 'крутануть ещё раз';
+
+          const finalNorm = ((-Math.PI / 2 - angle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          const landedIdx = Math.floor(finalNorm / arc) % count;
+          lastLandedIdx = landedIdx;
+          const landed = sectors[landedIdx];
+
+          markDayOpened(day.id);
+          haptic('success');
+          if (resultEl && landed) {
+            resultEl.innerHTML = `<div style="font-family:var(--font-mono);font-size:10.5px;color:#f4a4b2;margin-bottom:4px">ВЫПАЛО: ${landed.label.toUpperCase()}</div><div>${landed.result}</div>`;
+            resultEl.hidden = false;
+            resultEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+
+        rafId = requestAnimationFrame(animateSpin);
+      });
+
+      return () => {
+        alive = false;
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      };
+    },
+
+    'brick-shift'(day, container) {
+      const p = day.payload;
+      const target = p.target || 15;
+      const quips = p.quips || [];
+      let count = 0;
+
+      function getQuip(n) {
+        let txt = '';
+        for (const q of quips) {
+          if (n >= q.at) txt = q.text;
+        }
+        return txt;
+      }
+
+      function renderShift() {
+        count = 0;
+        const slots = Array.from({ length: target }, (_, i) => `<div class="brick-slot" data-slot="${i}"></div>`).join('');
+        container.innerHTML = `
+          <div class="card-box seq-reveal">
+            <p>${p.intro}</p>
+          </div>
+          <div class="brick-arena">
+            <div class="brick-hud">
+              <span>СМЕНА: ТОНОС</span>
+              <span id="brick-counter">0 / ${target} кирпичей</span>
+            </div>
+            <progress id="brick-progress" class="noir-progress" max="${target}" value="0" aria-label="Перенесённые кирпичи"></progress>
+            <div class="brick-wall" id="brick-wall">${slots}</div>
+            <div id="brick-quip" class="brick-quip" role="status" aria-live="polite">${getQuip(0)}</div>
+          </div>
+          <div style="margin-top:12px" id="brick-btn-wrap">
+            <button type="button" id="brick-tap-btn" class="btn-primary">${p.tapBtn || 'поднять кирпич 🧱'}</button>
+          </div>
+          <div id="brick-award-wrap" style="margin-top:12px" hidden></div>
+        `;
+
+        const counterEl = container.querySelector('#brick-counter');
+        const progressEl = container.querySelector('#brick-progress');
+        const quipEl = container.querySelector('#brick-quip');
+        const btnWrap = container.querySelector('#brick-btn-wrap');
+        const tapBtn = container.querySelector('#brick-tap-btn');
+        const awardWrap = container.querySelector('#brick-award-wrap');
+
+        tapBtn?.addEventListener('click', () => {
+          if (count >= target) return;
+          const slot = container.querySelector(`.brick-slot[data-slot="${count}"]`);
+          count += 1;
+          slot?.classList.add('is-laid');
+          if (counterEl) counterEl.textContent = `${count} / ${target} кирпичей`;
+          if (progressEl) progressEl.value = count;
+          if (quipEl) quipEl.textContent = getQuip(count);
+
+          const isMilestone = quips.some((q) => q.at === count && q.at > 0 && q.at < target);
+          haptic(isMilestone ? 'medium' : 'light');
+
+          if (count >= target) {
+            markDayOpened(day.id);
+            haptic('success');
+            if (btnWrap) btnWrap.hidden = true;
+            if (awardWrap) {
+              awardWrap.hidden = false;
+              awardWrap.innerHTML = `
+                <div class="coupon-card seq-reveal">
+                  <span class="coupon-card__badge">${p.awardBadge}</span>
+                  <h2 class="coupon-card__title">${p.awardTitle}</h2>
+                  <p class="coupon-card__desc">${p.awardDesc}</p>
+                  <div class="coupon-card__code">${p.awardCode}</div>
+                </div>
+                <div style="margin-top:12px">
+                  <button type="button" id="brick-replay-btn" class="btn-primary btn-secondary">перетаскать ещё смену</button>
+                </div>
+              `;
+              awardWrap.querySelector('#brick-replay-btn')?.addEventListener('click', () => {
+                haptic('light');
+                renderShift();
+              });
+              awardWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+          }
+        });
+      }
+
+      renderShift();
+    },
+
+    'train-exam'(day, container) {
+      const p = day.payload;
+      const questions = p.questions || [];
+      let step = 0;
+
+      function renderLicense() {
+        markDayOpened(day.id);
+        haptic('success');
+        const lic = p.license;
+        container.innerHTML = `
+          <div class="license-card seq-reveal">
+            <div class="license-card__head">
+              <span>${lic.header}</span>
+              <span class="license-card__num">${lic.number}</span>
+            </div>
+            <div class="license-card__grid">
+              <div>
+                <div class="license-field__lbl">Владелец</div>
+                <div class="license-field__val">${lic.owner}</div>
+              </div>
+              <div>
+                <div class="license-field__lbl">Категория</div>
+                <div class="license-field__val">${lic.category}</div>
+              </div>
+              <div>
+                <div class="license-field__lbl">Напарник</div>
+                <div class="license-field__val">${lic.copilot}</div>
+              </div>
+              <div>
+                <div class="license-field__lbl">Допуск</div>
+                <div class="license-field__val">2027</div>
+              </div>
+            </div>
+            <div class="license-stamp">${lic.stamp}</div>
+            <p style="margin:0;font-size:13px;color:#d4d4d8;line-height:1.5">${lic.note}</p>
+          </div>
+          <div style="margin-top:12px">
+            <button type="button" id="exam-replay-btn" class="btn-primary btn-secondary">пересдать экзамен</button>
+          </div>
+        `;
+        container.querySelector('#exam-replay-btn')?.addEventListener('click', () => {
+          haptic('light');
+          step = 0;
+          renderStep();
+        });
+      }
+
+      function renderStep() {
+        if (step >= questions.length) {
+          renderLicense();
+          return;
+        }
+        const item = questions[step];
+        container.innerHTML = `
+          <div class="card-box seq-reveal">
+            <div class="quiz-step">ВОПРОС ${step + 1} / ${questions.length}</div>
+            <h2 class="quiz-question">${item.q}</h2>
+            <div class="quiz-options">
+              ${item.options
+                .map(
+                  (opt, i) => `<button type="button" class="quiz-opt" data-idx="${i}">${opt.text}</button>`
+                )
+                .join('')}
+            </div>
+            <div id="exam-reply" style="margin-top:12px;font-size:13px;color:var(--white)" hidden></div>
+          </div>
+        `;
+
+        container.querySelectorAll('.quiz-opt').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            haptic('light');
+            const chosen = item.options[Number(btn.dataset.idx)];
+            const replyEl = container.querySelector('#exam-reply');
+            container.querySelectorAll('.quiz-opt').forEach((b) => {
+              b.disabled = true;
+              b.style.opacity = b === btn ? '1' : '0.48';
+            });
+            btn.style.borderColor = 'var(--burgundy-bright)';
+            if (replyEl) {
+              replyEl.hidden = false;
+              replyEl.innerHTML = `
+                <p style="margin:0 0 10px;color:#d4d4d8">${chosen.reply}</p>
+                <button type="button" class="btn-primary" id="exam-next-btn">
+                  ${step + 1 < questions.length ? 'Дальше →' : 'Получить права'}
+                </button>
+              `;
+              replyEl.querySelector('#exam-next-btn')?.addEventListener('click', () => {
+                step += 1;
+                renderStep();
+              });
+            }
+          });
+        });
+      }
+
+      renderStep();
+    },
+
+    'legend-cards'(day, container) {
+      const p = day.payload;
+      const cards = p.cards || [];
+      const openedSet = new Set();
+
+      container.innerHTML = `
+        <div class="card-box seq-reveal">
+          <p>${p.intro}</p>
+        </div>
+        <div class="legend-list">
+          ${cards
+            .map(
+              (c, i) => `
+              <button type="button" class="legend-card" data-idx="${i}" aria-expanded="false">
+                <div class="legend-card__head">
+                  <span class="legend-card__title"><span class="legend-card__num">#${c.num}</span>${c.title}</span>
+                  <span class="legend-card__hint" data-hint="${i}">нажми</span>
+                </div>
+                <div class="legend-card__body" data-body="${i}" hidden>${c.body}</div>
+              </button>
+            `
+            )
+            .join('')}
+        </div>
+        <div id="legend-teaser" class="after-video-msg" hidden>${p.teaser}</div>
+      `;
+
+      const teaserEl = container.querySelector('#legend-teaser');
+      container.querySelectorAll('.legend-card').forEach((cardBtn) => {
+        cardBtn.addEventListener('click', () => {
+          const i = Number(cardBtn.dataset.idx);
+          const bodyEl = cardBtn.querySelector(`[data-body="${i}"]`);
+          const hintEl = cardBtn.querySelector(`[data-hint="${i}"]`);
+          const wasOpen = openedSet.has(i);
+          openedSet.add(i);
+          cardBtn.classList.add('is-open');
+          cardBtn.setAttribute('aria-expanded', 'true');
+          if (bodyEl) bodyEl.hidden = false;
+          if (hintEl) hintEl.textContent = 'открыто';
+          if (!wasOpen) haptic('light');
+
+          if (openedSet.size === cards.length) {
+            markDayOpened(day.id);
+            if (teaserEl && teaserEl.hidden) {
+              haptic('success');
+              teaserEl.hidden = false;
+              teaserEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+          }
+        });
+      });
+    },
+
     'grand-finale'(day, container) {
       markDayOpened(day.id);
+      haptic('success');
       const p = day.payload;
 
       container.innerHTML = `
-        <img src="${CONFIG.puzzlePhoto || 'media/richard-main.jpg'}" alt="Макмафя и Ричард" class="meme-img">
-        <div class="card-box" style="margin-bottom:12px">
+        <div class="card-box seq-reveal" style="margin-bottom:12px">
           ${p.paragraphs.map((txt) => `<p>${txt}</p>`).join('')}
         </div>
-        <div class="coupon-card">
+        <div class="coupon-card seq-reveal">
           <span class="coupon-card__badge">${p.ticketBadge}</span>
           <h2 class="coupon-card__title">${p.ticketTitle}</h2>
-          <p class="coupon-card__desc" style="margin-bottom:0">${p.ticketDesc}</p>
+          <p class="coupon-card__desc">${p.ticketDesc}</p>
+          ${p.ticketCode ? `<div class="coupon-card__code">${p.ticketCode}</div>` : ''}
+        </div>
+        ${
+          p.tgUrl
+            ? `<a id="finale-tg-link" href="${p.tgUrl}" target="_blank" rel="noopener" class="btn-primary tg-link-btn">${p.tgBtnLabel || 'Открыть Telegram ↗'}</a>`
+            : ''
+        }
+        <div style="margin-top:10px">
+          <button type="button" id="finale-close-btn" class="btn-primary btn-secondary">Вернуться к доске</button>
         </div>
       `;
+
+      container.querySelector('#finale-tg-link')?.addEventListener('click', (e) => {
+        if (window.Telegram?.WebApp?.openTelegramLink) {
+          e.preventDefault();
+          window.Telegram.WebApp.openTelegramLink(p.tgUrl);
+        }
+      });
+
+      container.querySelector('#finale-close-btn')?.addEventListener('click', () => {
+        haptic('light');
+        closeTopLayer(dialog);
+      });
     }
   };
 
