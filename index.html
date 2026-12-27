@@ -18,7 +18,7 @@
   <!-- Telegram Mini App SDK -->
   <script id="tg-sdk" src="https://telegram.org/js/telegram-web-app.js" async></script>
 
-  <link rel="stylesheet" href="styles.css?v=44">
+  <link rel="stylesheet" href="styles.css?v=45">
 </head>
 <body>
   <!-- Морозная дымка по краям -->
@@ -171,6 +171,7 @@
   <!-- Модальное окно дня -->
   <dialog id="day-dialog" class="day-dialog" closedby="any" aria-labelledby="dialog-title">
     <div class="day-dialog__frame">
+      <canvas id="card-snow-canvas" class="day-dialog__snow" aria-hidden="true"></canvas>
       <header class="day-dialog__header">
         <div class="day-dialog__meta">
           <span class="day-dialog__num" id="dialog-num">29.12</span>
@@ -203,7 +204,7 @@
     <span>потряси телефон, чтобы убрать снег</span>
   </button>
 
-  <script src="content.js?v=44"></script>
-  <script src="app.js?v=44"></script>
+  <script src="content.js?v=45"></script>
+  <script src="app.js?v=45"></script>
 </body>
 </html>

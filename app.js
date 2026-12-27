@@ -988,6 +988,29 @@
       }
     };
 
+    const cardCanvas = document.getElementById('card-snow-canvas');
+    const cardCtx = cardCanvas ? cardCanvas.getContext('2d') : null;
+    const CARD_MAX_FLAKES = reducedMotion ? 24 : 180;
+    const cardFlakes = Array.from({ length: CARD_MAX_FLAKES }, (_, i) => {
+      const depth = 0.25 + Math.random() * 0.75;
+      const angleOffset = (Math.random() - 0.5) * 0.08;
+      const rawDx = 0.26 + angleOffset;
+      const rawDy = 1.0;
+      const len = Math.hypot(rawDx, rawDy);
+      return {
+        x: Math.random() * 380,
+        y: Math.random() * 640,
+        dirX: rawDx / len,
+        dirY: rawDy / len,
+        speedMul: 0.45 + depth * 0.8,
+        r: (0.65 + Math.random() * 1.45) * (0.48 + depth * 0.62),
+        alpha: (0.14 + Math.random() * 0.30) * (0.5 + depth * 0.5),
+        vis: i < 18 ? 1 : 0
+      };
+    });
+    let cw = 0;
+    let ch = 0;
+
     let smoothT = (weatherStage - 1) / Math.max(1, TOTAL_DAYS - 1);
     let lastTime = performance.now();
     let cssSyncAcc = 0;
@@ -1115,6 +1138,60 @@
           ctx.fill();
         }
         ctx.globalAlpha = 1;
+      }
+
+      if (cardCtx) {
+        if (dialog?.open && !reducedMotion) {
+          const rectW = Math.round(cardCanvas.clientWidth);
+          const rectH = Math.round(cardCanvas.clientHeight);
+          if (rectW > 0 && rectH > 0) {
+            if (rectW !== cw || rectH !== ch) {
+              const wasEmpty = cw === 0 || ch === 0;
+              cw = cardCanvas.width = rectW;
+              ch = cardCanvas.height = rectH;
+              if (wasEmpty) {
+                for (let i = 0; i < CARD_MAX_FLAKES; i++) {
+                  cardFlakes[i].x = Math.random() * cw;
+                  cardFlakes[i].y = Math.random() * ch;
+                }
+              }
+            }
+            cardCtx.clearRect(0, 0, cw, ch);
+
+            const cardActiveCount = Math.round(18 + Math.pow(smoothT, 1.05) * (CARD_MAX_FLAKES - 18));
+            const cardBaseSpeed = 0.55 + Math.pow(smoothT, 1.05) * 1.0;
+
+            for (let i = 0; i < CARD_MAX_FLAKES; i++) {
+              const f = cardFlakes[i];
+              if (i < cardActiveCount) {
+                if (f.vis < 1) f.vis = Math.min(1, f.vis + fadeStep);
+              } else if (f.vis > 0) {
+                f.vis = Math.max(0, f.vis - fadeStep);
+              }
+              if (f.vis <= 0.005) continue;
+
+              const spd = cardBaseSpeed * f.speedMul * step60;
+              f.x += f.dirX * spd;
+              f.y += f.dirY * spd;
+
+              if (f.y > ch + 10) {
+                f.y = -8;
+                f.x = Math.random() * (cw + 60) - 50;
+              }
+              if (f.x > cw + 10) {
+                f.x = -8;
+              }
+
+              const finalAlpha = Math.min(0.52, (f.alpha + smoothT * 0.08) * f.vis);
+              cardCtx.fillStyle = `rgba(242, 243, 248, ${finalAlpha})`;
+              cardCtx.beginPath();
+              cardCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+              cardCtx.fill();
+            }
+          }
+        } else if (cw > 0 && ch > 0) {
+          cardCtx.clearRect(0, 0, cw, ch);
+        }
       }
 
       requestAnimationFrame(draw);
