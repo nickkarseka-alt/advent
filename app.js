@@ -1671,6 +1671,7 @@
             <canvas id="cheap-canvas" class="cheap-fx-canvas"></canvas>
             <canvas id="cheap-scratch-canvas" class="scratch-canvas cheap-scratch-canvas" tabindex="0" aria-label="Потри квадратик, чтобы открыть фото"></canvas>
           </div>
+          ${p.afterScratchText ? `<div id="cheap-after-scratch" class="after-video-msg" style="margin-top:10px" hidden>${p.afterScratchText}</div>` : ''}
           <div id="cheap-controls" class="cheap-controls" hidden>
             <button type="button" id="cheap-next" class="btn-primary">Дальше</button>
           </div>
@@ -1687,6 +1688,7 @@
       const flash = container.querySelector('#cheap-flash');
       const canvas = container.querySelector('#cheap-canvas');
       const scratchCanvas = container.querySelector('#cheap-scratch-canvas');
+      const afterScratchEl = container.querySelector('#cheap-after-scratch');
       const controls = container.querySelector('#cheap-controls');
       const nextBtn = container.querySelector('#cheap-next');
 
@@ -1861,9 +1863,14 @@
         markDayOpened(day.id);
         haptic('success');
         scratchCanvas?.classList.add('is-cleared');
+        if (afterScratchEl) {
+          afterScratchEl.hidden = false;
+        }
         if (controls) {
           controls.hidden = false;
           controls.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } else if (afterScratchEl) {
+          afterScratchEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
         triggerExplosion(0);
         resetAutoTimer();
