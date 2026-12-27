@@ -2738,10 +2738,28 @@
             <div class="scan-metrics">${metricsHtml}</div>
             <p class="coupon-card__desc" style="margin-bottom:0">${diag.verdict}</p>
           </div>
-          <div style="margin-top:12px">
+          <div class="scan-actions">
+            ${p.seriousText ? `<button type="button" id="scan-serious-btn" class="btn-primary">${p.seriousBtn || 'ладно а если серьезно'}</button>` : ''}
             <button type="button" id="scan-replay-btn" class="btn-primary btn-secondary">просканировать ещё раз</button>
           </div>
+          <div id="scan-serious-slot"></div>
         `;
+        const seriousBtn = container.querySelector('#scan-serious-btn');
+        const seriousSlot = container.querySelector('#scan-serious-slot');
+        seriousBtn?.addEventListener('click', () => {
+          haptic('medium');
+          seriousBtn.remove();
+          if (seriousSlot && p.seriousText) {
+            seriousSlot.textContent = '';
+            const box = document.createElement('div');
+            box.className = 'scan-serious-box seq-reveal';
+            const textEl = document.createElement('p');
+            textEl.textContent = p.seriousText;
+            box.appendChild(textEl);
+            seriousSlot.appendChild(box);
+            box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        });
         container.querySelector('#scan-replay-btn')?.addEventListener('click', () => {
           haptic('light');
           startScan();

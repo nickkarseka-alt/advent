@@ -1542,6 +1542,29 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
   line-height: 1.25;
 }
 
+.scan-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.scan-serious-box {
+  margin-top: 14px;
+  padding: 15px 16px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(110, 18, 31, 0.14), rgba(17, 17, 19, 0.92));
+  border: 1px solid rgba(143, 24, 41, 0.45);
+  border-left: 3px solid var(--burgundy-bright);
+}
+
+.scan-serious-box p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--white);
+}
+
 /* День 9: Колесо выбора */
 .wheel-stage {
   position: relative;
