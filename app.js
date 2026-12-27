@@ -2,6 +2,7 @@
   'use strict';
 
   const CONFIG = window.ADVENT_CONFIG;
+  const TOTAL_DAYS = Math.max(1, CONFIG.days.length);
   const STORAGE_KEY = 'makmafya_bento_opened_v3';
   const VOLUME_KEY = 'makmafya_volume_v1';
 
@@ -334,8 +335,10 @@
       const p2 = tracks.part2 || '';
       const p3 = tracks.part3 || '';
 
+      const part2Start = Math.ceil(TOTAL_DAYS / 3) + 1;
+      const part3Start = Math.ceil((TOTAL_DAYS * 2) / 3) + 1;
       const candidates =
-        stage >= 11 ? [p3, p2, p1] : stage >= 6 ? [p2, p1] : [p1];
+        stage >= part3Start ? [p3, p2, p1] : stage >= part2Start ? [p2, p1] : [p1];
 
       for (const raw of candidates) {
         if (!raw) continue;
@@ -527,18 +530,14 @@
   const WEATHER_TITLES = [
     'День 1 · Беззаботный снежок',
     'День 2 · Лёгкий минус',
-    'День 3 · Снег густеет',
-    'День 4 · Новогодний снегопад',
-    'День 5 · Ветер крепчает',
-    'День 6 · Заметает дорожки',
-    'День 7 · Организм входит в тонус',
-    'День 8 · Позёмка и сугробы',
-    'День 9 · Плотная метель',
-    'День 10 · Штормовой ветер',
-    'День 11 · Режим носильщика кирпичей',
-    'День 12 · Суровая вьюга',
-    'День 13 · Полярный экспресс',
-    'День 14 · Лютый буран (машинист поезда)'
+    'День 3 · Новогодний снегопад',
+    'День 4 · Ветер крепчает',
+    'День 5 · Заметает дорожки',
+    'День 6 · Организм входит в тонус',
+    'День 7 · Позёмка и сугробы',
+    'День 8 · Режим носильщика кирпичей',
+    'День 9 · Суровая вьюга',
+    'День 10 · Лютый буран (машинист поезда)'
   ];
 
   function computeAutoWeatherStage() {
@@ -547,7 +546,7 @@
     CONFIG.days.forEach((d, idx) => {
       if (todayISO >= d.unlockDate) stage = idx + 1;
     });
-    return Math.min(14, Math.max(1, stage));
+    return Math.min(TOTAL_DAYS, Math.max(1, stage));
   }
 
   let weatherStage = computeAutoWeatherStage();
@@ -558,13 +557,13 @@
   const mergedFwSparks = [];
   let spawnMergedFirework = null;
 
-  // Длительность наметания: +1 секунда с каждым днём (День 1 = 2с, День 2 = 3с ... День 14 = 15с)
+  // Длительность наметания: +2 секунды с каждым днём (День 1 = 2с, День 2 = 4с ... День 10 = 20с)
   function getFillDurationSec(stage) {
-    return stage + 1;
+    return stage * 2;
   }
 
   function getDayMaxSnow(stage) {
-    return 0.24 + ((stage - 1) / 13) * 1.18; // к 14 дню мощные шапки снега везде
+    return 0.24 + ((stage - 1) / Math.max(1, TOTAL_DAYS - 1)) * 1.18;
   }
 
   function setShakeWhisperVisible(visible) {
@@ -637,8 +636,8 @@
 
     root.style.setProperty('--snow-acc', globalLevel.toFixed(3));
 
-    // Сугробы внизу растут вместе с накоплением снега (до 14..78px в зависимости от дня)
-    const maxDriftPx = Math.round(14 + ((weatherStage - 1) / 13) * 64);
+    // Сугробы внизу растут вместе с накоплением снега
+    const maxDriftPx = Math.round(14 + ((weatherStage - 1) / Math.max(1, TOTAL_DAYS - 1)) * 64);
     const currentDriftPx = Math.round(maxDriftPx * Math.pow(accumProgress, 0.88));
     root.style.setProperty('--drift-height', `${currentDriftPx}px`);
 
@@ -660,7 +659,7 @@
     if (testLbl) {
       const dur = getFillDurationSec(weatherStage);
       const pct = Math.round(accumProgress * 100);
-      testLbl.textContent = `Д${weatherStage}/14 · ${dur}с (${pct}%)`;
+      testLbl.textContent = `Д${weatherStage}/${TOTAL_DAYS} · ${dur}с (${pct}%)`;
     }
   }
 
@@ -703,13 +702,17 @@
   }
 
   function applyWeatherStage(stage, { resetAccum = false } = {}) {
-    weatherStage = Math.min(14, Math.max(1, Number(stage) || 1));
-    const frost = weatherStage <= 2 ? 0 : Math.min(1, ((weatherStage - 2) / 12) * 1);
+    weatherStage = Math.min(TOTAL_DAYS, Math.max(1, Number(stage) || 1));
+    const frost =
+      weatherStage <= 2 ? 0 : Math.min(1, (weatherStage - 2) / Math.max(1, TOTAL_DAYS - 2));
     document.documentElement.style.setProperty('--frost-opacity', frost.toFixed(3));
 
     const slider = document.getElementById('weather-slider');
-    if (slider && document.activeElement !== slider) {
-      slider.value = String(weatherStage);
+    if (slider) {
+      slider.max = String(TOTAL_DAYS);
+      if (document.activeElement !== slider) {
+        slider.value = String(weatherStage);
+      }
     }
 
     if (resetAccum) {
@@ -729,11 +732,11 @@
     const fullDesc = WEATHER_TITLES[weatherStage - 1] || `День ${weatherStage}`;
     const parts = fullDesc.split(' · ');
 
-    if (badge) badge.textContent = `ДЕНЬ ${weatherStage} / 14`;
+    if (badge) badge.textContent = `ДЕНЬ ${weatherStage} / ${TOTAL_DAYS}`;
     if (nameEl) nameEl.textContent = `${parts[1] || fullDesc} (${getFillDurationSec(weatherStage)}с)`;
 
     if (meter) {
-      meter.innerHTML = Array.from({ length: 14 }, (_, i) => {
+      meter.innerHTML = Array.from({ length: TOTAL_DAYS }, (_, i) => {
         const cls =
           i + 1 === weatherStage
             ? 'weather-meter__bar is-current'
@@ -809,7 +812,7 @@
       }
     };
 
-    let smoothT = (weatherStage - 1) / 13;
+    let smoothT = (weatherStage - 1) / Math.max(1, TOTAL_DAYS - 1);
     let lastTime = performance.now();
     let cssSyncAcc = 0;
 
@@ -830,7 +833,7 @@
         }
       }
 
-      const targetT = (weatherStage - 1) / 13;
+      const targetT = (weatherStage - 1) / Math.max(1, TOTAL_DAYS - 1);
       smoothT += (targetT - smoothT) * (1 - Math.exp(-dt * 1.25));
 
       // С каждым днём снега заметно больше: от ~45 снежинок в День 1 до 920 в плотную метель Дня 14!
@@ -940,10 +943,16 @@
   // ==========================================================================
   // Состояние открытых дней и пазла
   // ==========================================================================
+  const validDayIds = new Set(CONFIG.days.map((d) => d.id));
   let openedIds = new Set();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) JSON.parse(raw).forEach((id) => openedIds.add(Number(id)));
+    if (raw) {
+      JSON.parse(raw).forEach((id) => {
+        const num = Number(id);
+        if (validDayIds.has(num)) openedIds.add(num);
+      });
+    }
   } catch (_) {}
 
   function saveOpened() {
@@ -1182,7 +1191,7 @@
     const label = document.getElementById('author-mode-label');
     const btn = document.getElementById('toggle-lock-mode');
     if (bypassDateLocks) {
-      label.textContent = 'Тест: все 14 дней';
+      label.textContent = `Тест: все ${TOTAL_DAYS} дней`;
       btn.textContent = 'Замки';
     } else {
       label.textContent = 'По датам (замки вкл)';
@@ -1222,13 +1231,13 @@
       const hrs = String(Math.floor(diff / 3600000)).padStart(2, '0');
       const mins = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
       const secs = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
-      el.textContent = `старт 28.12 через ${hrs}:${mins}:${secs}`;
+      el.textContent = `старт ${CONFIG.days[0]?.shortDate || '29.12'} через ${hrs}:${mins}:${secs}`;
       return;
     }
 
     const nextDay = CONFIG.days.find((d) => d.unlockDate > todayISO);
     if (!nextDay) {
-      el.textContent = 'все 14 дней доступны';
+      el.textContent = `все ${TOTAL_DAYS} дней доступны`;
       return;
     }
 

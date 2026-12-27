@@ -18,7 +18,7 @@
   <!-- Telegram Mini App SDK -->
   <script id="tg-sdk" src="https://telegram.org/js/telegram-web-app.js" async></script>
 
-  <link rel="stylesheet" href="styles.css?v=29">
+  <link rel="stylesheet" href="styles.css?v=30">
 </head>
 <body>
   <!-- Морозная дымка по краям -->
@@ -28,7 +28,7 @@
     <!-- Панель автора для теста (скроется при previewToolbar: false в content.js) -->
     <aside id="author-toolbar" class="author-toolbar" aria-label="Панель теста">
       <div class="author-toolbar__row">
-        <span class="author-toolbar__label" id="author-mode-label">Тест: все 14 дней</span>
+        <span class="author-toolbar__label" id="author-mode-label">Тест: все 10 дней</span>
         <div class="author-toolbar__actions">
           <button type="button" id="toggle-lock-mode" class="toolbar-btn">Замки</button>
           <button type="button" id="preview-puzzle-btn" class="toolbar-btn">Весь пазл</button>
@@ -37,14 +37,14 @@
       </div>
       <div class="author-toolbar__row author-toolbar__row--weather">
         <label for="weather-slider" class="author-toolbar__weather-lbl" id="weather-test-label">
-          Д1/14 · 2с
+          Д1/10 · 2с
         </label>
         <input
           type="range"
           id="weather-slider"
           class="mini-slider"
           min="1"
-          max="14"
+          max="10"
           value="1"
         >
       </div>
@@ -53,9 +53,9 @@
     <header class="header">
       <div class="header__top">
         <div class="header__meta">
-          <span class="header__dates" id="hero-edition">28.12 — 10.01</span>
+          <span class="header__dates" id="hero-edition">29.12 — 07.01</span>
           <div class="snow-host" data-snow-host="progress">
-            <span class="header__progress" id="progress-counter">0 / 14</span>
+            <span class="header__progress" id="progress-counter">0 / 10</span>
           </div>
         </div>
 
@@ -85,7 +85,7 @@
         </button>
       </div>
 
-      <p class="header__sub" id="hero-subtitle">Всего будет 14 дней всякого что пришло в голаву.</p>
+      <p class="header__sub" id="hero-subtitle">Всего будет 10 дней всякого что пришло в голаву.</p>
     </header>
 
     <!-- Мозаичная бенто-сетка 4x5 -->
@@ -111,7 +111,7 @@
     <div class="day-dialog__frame">
       <header class="day-dialog__header">
         <div class="day-dialog__meta">
-          <span class="day-dialog__num" id="lore-stage-badge">ДЕНЬ 1 / 14</span>
+          <span class="day-dialog__num" id="lore-stage-badge">ДЕНЬ 1 / 10</span>
           <span class="day-dialog__date" id="lore-stage-name">Лёгкий снежок</span>
         </div>
         <button type="button" id="lore-close-btn" class="day-dialog__close" aria-label="Закрыть">
@@ -142,8 +142,8 @@
     <div class="day-dialog__frame">
       <header class="day-dialog__header">
         <div class="day-dialog__meta">
-          <span class="day-dialog__num" id="dialog-num">28.12</span>
-          <span class="day-dialog__date" id="dialog-date">28 декабря</span>
+          <span class="day-dialog__num" id="dialog-num">29.12</span>
+          <span class="day-dialog__date" id="dialog-date">29 декабря</span>
         </div>
         <button type="button" id="dialog-close-btn" class="day-dialog__close" aria-label="Закрыть">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -172,7 +172,7 @@
     <span>потряси телефон, чтобы убрать снег</span>
   </button>
 
-  <script src="content.js?v=29"></script>
-  <script src="app.js?v=29"></script>
+  <script src="content.js?v=30"></script>
+  <script src="app.js?v=30"></script>
 </body>
 </html>

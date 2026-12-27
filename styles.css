@@ -424,7 +424,7 @@ body {
 /* Шкала погоды в модалке */
 .weather-meter {
   display: grid;
-  grid-template-columns: repeat(14, 1fr);
+  grid-template-columns: repeat(10, 1fr);
   gap: 3px;
   margin-bottom: 12px;
 }
