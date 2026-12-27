@@ -560,6 +560,8 @@
   let accumProgress = 0;
   let whisperShownThisSession = false;
   const shakeBursts = [];
+  const mergedFwSparks = [];
+  let spawnMergedFirework = null;
 
   // Длительность наметания: +1 секунда с каждым днём (День 1 = 2с, День 2 = 3с ... День 14 = 15с)
   function getFillDurationSec(stage) {
@@ -786,6 +788,32 @@
       };
     });
 
+    const FW_COLORS = ['#ffffff', '#f2f2f4', '#d4263e', '#9e192b', '#f4a4b2', '#cfd2dc'];
+    let fwCooldown = 0;
+
+    spawnMergedFirework = (cx, cy) => {
+      const originX = typeof cx === 'number' ? cx : w * (0.12 + Math.random() * 0.76);
+      const originY = typeof cy === 'number' ? cy : h * (0.10 + Math.random() * 0.58);
+      const color = FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)];
+      const count = 30 + Math.floor(Math.random() * 15);
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+        const speed = 1.6 + Math.random() * 3.8;
+        mergedFwSparks.push({
+          x: originX,
+          y: originY,
+          px: originX,
+          py: originY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          r: 1.2 + Math.random() * 1.4,
+          life: 1,
+          decay: 0.75 + Math.random() * 0.45,
+          color
+        });
+      }
+    };
+
     let smoothT = (weatherStage - 1) / 13;
     let lastTime = performance.now();
     let cssSyncAcc = 0;
@@ -861,6 +889,52 @@
         ctx.beginPath();
         ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // Праздничные салюты поверх экрана, когда открыто фото целиком
+      if (isMergedView && !reducedMotion) {
+        fwCooldown -= dt;
+        if (fwCooldown <= 0) {
+          spawnMergedFirework();
+          if (Math.random() < 0.35) {
+            spawnMergedFirework();
+          }
+          fwCooldown = 0.75 + Math.random() * 0.65;
+        }
+      } else {
+        fwCooldown = 0;
+      }
+
+      if (mergedFwSparks.length > 0) {
+        const drag = Math.pow(0.975, step60);
+        for (let i = mergedFwSparks.length - 1; i >= 0; i--) {
+          const s = mergedFwSparks[i];
+          s.px = s.x;
+          s.py = s.y;
+          s.vx *= drag;
+          s.vy = s.vy * drag + 0.045 * step60;
+          s.x += s.vx * step60;
+          s.y += s.vy * step60;
+          s.life -= dt * s.decay;
+          if (s.life <= 0) {
+            mergedFwSparks.splice(i, 1);
+            continue;
+          }
+          ctx.globalAlpha = Math.max(0, Math.min(1, s.life));
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = s.r * 1.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(s.px, s.py);
+          ctx.lineTo(s.x, s.y);
+          ctx.stroke();
+
+          ctx.fillStyle = s.color;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
 
       if (!reducedMotion) requestAnimationFrame(draw);
@@ -2474,11 +2548,18 @@
 
   document.getElementById('merge-photo-btn')?.addEventListener('click', () => {
     isMergedView = !isMergedView;
-    haptic('light');
     const grid = document.getElementById('calendar-grid');
     grid?.classList.toggle('is-merged', isMergedView);
     updateProgressUI();
     setTimeout(syncPuzzleSlices, 370);
+    if (isMergedView) {
+      haptic('success');
+      spawnMergedFirework?.();
+      setTimeout(() => isMergedView && spawnMergedFirework?.(), 180);
+      setTimeout(() => isMergedView && spawnMergedFirework?.(), 380);
+    } else {
+      haptic('light');
+    }
   });
 
   const gridEl = document.getElementById('calendar-grid');
