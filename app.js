@@ -1578,6 +1578,7 @@
   });
 
   document.getElementById('hero-title-btn')?.addEventListener('click', () => {
+    if (openedIds.size >= CONFIG.days.length) return;
     haptic('medium');
     updateLoreDialogWeatherUI();
     loreDialog?.showModal();
@@ -1610,13 +1611,29 @@
   }
 
   function updateProgressUI() {
+    const allOpened = openedIds.size >= CONFIG.days.length;
     const counter = document.getElementById('progress-counter');
     if (counter) {
       counter.textContent = `${openedIds.size} / ${CONFIG.days.length}`;
     }
+    const titleBtn = document.getElementById('hero-title-btn');
+    const titleEl = document.getElementById('hero-title');
+    if (titleEl) {
+      titleEl.textContent = allOpened
+        ? CONFIG.hero.completedTitle || 'урааа Макманя все прошлаа'
+        : CONFIG.hero.title;
+    }
+    if (titleBtn) {
+      titleBtn.classList.toggle('is-completed', allOpened);
+      titleBtn.disabled = allOpened;
+      if (allOpened) {
+        titleBtn.removeAttribute('aria-haspopup');
+      } else {
+        titleBtn.setAttribute('aria-haspopup', 'dialog');
+      }
+    }
     const mergeBtn = document.getElementById('merge-photo-btn');
     if (mergeBtn) {
-      const allOpened = openedIds.size >= CONFIG.days.length;
       mergeBtn.hidden = !allOpened;
       if (!allOpened && isMergedView) {
         isMergedView = false;

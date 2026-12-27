@@ -358,6 +358,15 @@ body {
   transform: scale(0.98);
 }
 
+.header__title-btn.is-completed,
+.header__title-btn:disabled {
+  cursor: default;
+  pointer-events: none;
+  opacity: 1;
+  transform: none;
+  border-color: rgba(143, 24, 41, 0.55);
+}
+
 .header__sub {
   margin: 6px 0 0;
   font-size: 12px;
