@@ -221,12 +221,14 @@ window.ADVENT_CONFIG = {
       tagline: "",
       type: "cheap-slideshow",
       payload: {
-        caption: "ну что начинаем Новый Год и отходим от старого",
+        caption: "ну что начинаем новый год и отходим от старого?",
+        firstBtn: "давай уже новый год",
+        secondBtn: "точно??",
         slides: [
-          { src: "2 января контент/1.jpg", fx: "fx-spin-zoom", label: "FX: MEGA SPIN 💥" },
-          { src: "2 января контент/2.jpg", fx: "fx-slam-bounce", label: "FX: POWER SLAM ⚡" },
-          { src: "2 января контент/3.jpg", fx: "fx-barrel-3d", label: "FX: 3D FLIP 2007 🔥" },
-          { src: "2 января контент/4.jpg", fx: "fx-quake-zoom", label: "FX: ULTRA BOOM 🎆" }
+          { src: "2 января контент/1.jpg", fx: "fx-spin-zoom" },
+          { src: "2 января контент/2.jpg", fx: "fx-slam-bounce" },
+          { src: "2 января контент/3.jpg", fx: "fx-barrel-3d" },
+          { src: "2 января контент/4.jpg", fx: "fx-quake-zoom" }
         ]
       }
     },

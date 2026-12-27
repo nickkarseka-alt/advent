@@ -1637,43 +1637,52 @@
     },
 
     'cheap-slideshow'(day, container) {
-      markDayOpened(day.id);
       const p = day.payload;
       const slides = p.slides || [];
       let idx = 0;
       let running = true;
+      let scratchRevealed = false;
       let autoTimer = null;
+      let step1Timer = null;
 
       container.innerHTML = `
-        <div class="card-box">
+        <div class="card-box seq-reveal">
           <p>${p.caption}</p>
         </div>
-        <div class="cheap-stage" id="cheap-stage" title="Нажми для взрывного переключения">
-          <img id="cheap-img" class="cheap-slide-img" alt="">
-          <div id="cheap-flash" class="cheap-flash"></div>
-          <canvas id="cheap-canvas" class="cheap-fx-canvas"></canvas>
-          <div class="cheap-hud">
-            <span id="cheap-fx-tag" class="cheap-tag"></span>
-            <span id="cheap-counter" class="cheap-tag">1 / ${slides.length}</span>
-          </div>
+        <div id="cheap-step1-wrap" style="margin-top:12px" hidden>
+          <button type="button" id="cheap-step1-btn" class="btn-primary seq-reveal">${p.firstBtn || 'давай уже новый год'}</button>
         </div>
-        <div class="cheap-controls">
-          <button type="button" id="cheap-prev" class="btn-primary btn-secondary">← Назад</button>
-          <button type="button" id="cheap-next" class="btn-primary">Дальше 💥</button>
+        <div id="cheap-step2-wrap" style="margin-top:12px" hidden>
+          <button type="button" id="cheap-step2-btn" class="btn-primary seq-reveal">${p.secondBtn || 'точно??'}</button>
+        </div>
+        <div id="cheap-slideshow-wrap" hidden>
+          <div class="cheap-stage seq-reveal" id="cheap-stage">
+            <img id="cheap-img" class="cheap-slide-img" alt="">
+            <div id="cheap-flash" class="cheap-flash"></div>
+            <canvas id="cheap-canvas" class="cheap-fx-canvas"></canvas>
+            <canvas id="cheap-scratch-canvas" class="scratch-canvas cheap-scratch-canvas" tabindex="0" aria-label="Потри квадратик, чтобы открыть фото"></canvas>
+          </div>
+          <div id="cheap-controls" class="cheap-controls" hidden>
+            <button type="button" id="cheap-next" class="btn-primary">Дальше</button>
+          </div>
         </div>
       `;
 
+      const step1Wrap = container.querySelector('#cheap-step1-wrap');
+      const step1Btn = container.querySelector('#cheap-step1-btn');
+      const step2Wrap = container.querySelector('#cheap-step2-wrap');
+      const step2Btn = container.querySelector('#cheap-step2-btn');
+      const slideshowWrap = container.querySelector('#cheap-slideshow-wrap');
       const stage = container.querySelector('#cheap-stage');
       const img = container.querySelector('#cheap-img');
       const flash = container.querySelector('#cheap-flash');
       const canvas = container.querySelector('#cheap-canvas');
-      const fxTag = container.querySelector('#cheap-fx-tag');
-      const counter = container.querySelector('#cheap-counter');
-      const prevBtn = container.querySelector('#cheap-prev');
+      const scratchCanvas = container.querySelector('#cheap-scratch-canvas');
+      const controls = container.querySelector('#cheap-controls');
       const nextBtn = container.querySelector('#cheap-next');
 
-      let cw = 320;
-      let ch = 290;
+      let cw = 296;
+      let ch = 296;
       let ctx = null;
       const particles = [];
       const rings = [];
@@ -1688,7 +1697,7 @@
         if (!stage || !canvas) return;
         const r = stage.getBoundingClientRect();
         cw = canvas.width = Math.max(240, Math.floor(r.width));
-        ch = canvas.height = Math.max(220, Math.floor(r.height));
+        ch = canvas.height = Math.max(240, Math.floor(r.height));
         ctx = canvas.getContext('2d');
       }
 
@@ -1719,15 +1728,15 @@
         const pCount = 40 + Math.floor(Math.random() * 16);
         for (let i = 0; i < pCount; i++) {
           const angle = Math.random() * Math.PI * 2;
-          const speed = 1.8 + Math.random() * 5.8;
+          const speed = 0.65 + Math.random() * 2.05;
           particles.push({
             x: ox,
             y: oy,
             vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed - 0.9,
+            vy: Math.sin(angle) * speed - 0.3,
             r: 2.2 + Math.random() * 4.2,
             life: 1,
-            decay: 0.016 + Math.random() * 0.018,
+            decay: 0.006 + Math.random() * 0.0065,
             color: palette[Math.floor(Math.random() * palette.length)]
           });
         }
@@ -1735,15 +1744,15 @@
         const eCount = 6 + Math.floor(Math.random() * 5);
         for (let i = 0; i < eCount; i++) {
           const angle = Math.random() * Math.PI * 2;
-          const speed = 1.4 + Math.random() * 3.8;
+          const speed = 0.55 + Math.random() * 1.4;
           emojis.push({
             char: MEME_EMOJIS[Math.floor(Math.random() * MEME_EMOJIS.length)],
             x: ox,
             y: oy,
             vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed - 1.2,
+            vy: Math.sin(angle) * speed - 0.4,
             rot: (Math.random() - 0.5) * 0.6,
-            vrot: (Math.random() - 0.5) * 0.14,
+            vrot: (Math.random() - 0.5) * 0.045,
             size: 18 + Math.floor(Math.random() * 16),
             life: 1
           });
@@ -1758,33 +1767,20 @@
         if (img) {
           FX_CLASSES.forEach((cls) => img.classList.remove(cls));
           img.src = encodeURI(slide.src);
-          void img.offsetWidth;
-          img.classList.add(slide.fx || FX_CLASSES[idx % FX_CLASSES.length]);
+          if (withBoom) {
+            void img.offsetWidth;
+            img.classList.add(slide.fx || FX_CLASSES[idx % FX_CLASSES.length]);
+          }
         }
-        if (fxTag) fxTag.textContent = slide.label || 'FX: BOOM';
-        if (counter) counter.textContent = `${idx + 1} / ${slides.length}`;
         if (withBoom) triggerExplosion(idx);
       }
 
       function resetAutoTimer() {
         clearInterval(autoTimer);
         autoTimer = setInterval(() => {
-          if (running) showSlide(idx + 1, true);
-        }, 3500);
+          if (running && scratchRevealed) showSlide(idx + 1, true);
+        }, 5000);
       }
-
-      prevBtn?.addEventListener('click', () => {
-        showSlide(idx - 1, true);
-        resetAutoTimer();
-      });
-      nextBtn?.addEventListener('click', () => {
-        showSlide(idx + 1, true);
-        resetAutoTimer();
-      });
-      stage?.addEventListener('click', () => {
-        showSlide(idx + 1, true);
-        resetAutoTimer();
-      });
 
       function loop() {
         if (!running || !ctx) return;
@@ -1792,8 +1788,8 @@
 
         for (let i = rings.length - 1; i >= 0; i--) {
           const rg = rings[i];
-          rg.r += (rg.maxR - rg.r) * 0.14 + 3;
-          rg.life -= 0.04;
+          rg.r += (rg.maxR - rg.r) * 0.042 + 1.0;
+          rg.life -= 0.013;
           if (rg.life <= 0) {
             rings.splice(i, 1);
             continue;
@@ -1810,8 +1806,8 @@
           const pt = particles[i];
           pt.x += pt.vx;
           pt.y += pt.vy;
-          pt.vy += 0.14;
-          pt.vx *= 0.985;
+          pt.vy += 0.03;
+          pt.vx *= 0.992;
           pt.life -= pt.decay;
           if (pt.life <= 0) {
             particles.splice(i, 1);
@@ -1830,9 +1826,9 @@
           const em = emojis[i];
           em.x += em.vx;
           em.y += em.vy;
-          em.vy += 0.08;
+          em.vy += 0.022;
           em.rot += em.vrot;
-          em.life -= 0.022;
+          em.life -= 0.008;
           if (em.life <= 0) {
             emojis.splice(i, 1);
             continue;
@@ -1850,15 +1846,172 @@
         requestAnimationFrame(loop);
       }
 
-      requestAnimationFrame(() => {
-        measureCanvas();
-        showSlide(0, true);
-        loop();
+      function completeScratch() {
+        if (scratchRevealed) return;
+        scratchRevealed = true;
+        markDayOpened(day.id);
+        haptic('success');
+        scratchCanvas?.classList.add('is-cleared');
+        if (controls) {
+          controls.hidden = false;
+          controls.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        triggerExplosion(0);
+        resetAutoTimer();
+      }
+
+      function initScratchSquare() {
+        if (!stage || !scratchCanvas) return;
+        const rect = stage.getBoundingClientRect();
+        const w = Math.max(240, Math.floor(rect.width));
+        const h = Math.max(240, Math.floor(rect.height));
+        scratchCanvas.width = w;
+        scratchCanvas.height = h;
+
+        const sctx = scratchCanvas.getContext('2d');
+        const grad = sctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, '#17171b');
+        grad.addColorStop(0.5, '#2b2b33');
+        grad.addColorStop(1, '#131317');
+        sctx.fillStyle = grad;
+        sctx.fillRect(0, 0, w, h);
+
+        sctx.strokeStyle = 'rgba(143, 24, 41, 0.72)';
+        sctx.lineWidth = 2;
+        sctx.strokeRect(12, 12, w - 24, h - 24);
+
+        sctx.fillStyle = '#f2f2f4';
+        sctx.font = '500 13px "JetBrains Mono", monospace';
+        sctx.textAlign = 'center';
+        sctx.textBaseline = 'middle';
+        sctx.fillText('ПОТРИ КВАДРАТИК', w / 2, h / 2);
+
+        let drawing = false;
+        let moves = 0;
+        let lastX = null;
+        let lastY = null;
+
+        function checkClearedRatio() {
+          if (scratchRevealed) return;
+          const data = sctx.getImageData(0, 0, w, h).data;
+          let clear = 0;
+          const total = data.length / 16;
+          for (let i = 3; i < data.length; i += 16) {
+            if (data[i] < 128) clear++;
+          }
+          if (clear / total >= 0.35) {
+            completeScratch();
+          }
+        }
+
+        function scratchAt(e) {
+          if (!drawing || scratchRevealed) return;
+          const r = scratchCanvas.getBoundingClientRect();
+          const x = ((e.clientX - r.left) / r.width) * w;
+          const y = ((e.clientY - r.top) / r.height) * h;
+
+          sctx.globalCompositeOperation = 'destination-out';
+          sctx.lineCap = 'round';
+          sctx.lineJoin = 'round';
+          sctx.lineWidth = 46;
+
+          if (lastX === null || lastY === null) {
+            sctx.beginPath();
+            sctx.arc(x, y, 23, 0, Math.PI * 2);
+            sctx.fill();
+          } else {
+            sctx.beginPath();
+            sctx.moveTo(lastX, lastY);
+            sctx.lineTo(x, y);
+            sctx.stroke();
+          }
+
+          lastX = x;
+          lastY = y;
+          moves += 1;
+
+          if (moves % 8 === 0) {
+            haptic('light');
+            checkClearedRatio();
+          }
+        }
+
+        scratchCanvas.addEventListener('pointerdown', (e) => {
+          if (scratchRevealed) return;
+          drawing = true;
+          lastX = null;
+          lastY = null;
+          scratchCanvas.setPointerCapture?.(e.pointerId);
+          scratchAt(e);
+        });
+        scratchCanvas.addEventListener('pointermove', scratchAt);
+        scratchCanvas.addEventListener('pointerup', () => {
+          if (!drawing) return;
+          drawing = false;
+          lastX = null;
+          lastY = null;
+          checkClearedRatio();
+        });
+        scratchCanvas.addEventListener('pointercancel', () => {
+          drawing = false;
+          lastX = null;
+          lastY = null;
+        });
+        scratchCanvas.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            completeScratch();
+          }
+        });
+      }
+
+      step1Timer = setTimeout(() => {
+        if (running && step1Wrap) {
+          step1Wrap.hidden = false;
+          step1Wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }, 420);
+
+      step1Btn?.addEventListener('click', () => {
+        haptic('light');
+        if (step1Wrap) step1Wrap.hidden = true;
+        if (step2Wrap) {
+          step2Wrap.hidden = false;
+          step2Wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+
+      step2Btn?.addEventListener('click', () => {
+        haptic('medium');
+        if (step2Wrap) step2Wrap.hidden = true;
+        if (slideshowWrap) {
+          slideshowWrap.hidden = false;
+          slideshowWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        requestAnimationFrame(() => {
+          if (!running) return;
+          measureCanvas();
+          showSlide(0, false);
+          initScratchSquare();
+          loop();
+        });
+      });
+
+      nextBtn?.addEventListener('click', () => {
+        if (!scratchRevealed) return;
+        showSlide(idx + 1, true);
+        resetAutoTimer();
+      });
+
+      stage?.addEventListener('click', () => {
+        if (!scratchRevealed) return;
+        showSlide(idx + 1, true);
         resetAutoTimer();
       });
 
       return () => {
         running = false;
+        clearTimeout(step1Timer);
         clearInterval(autoTimer);
       };
     },
