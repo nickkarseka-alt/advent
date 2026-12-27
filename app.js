@@ -1724,7 +1724,7 @@
           rings.push({ x: cw - ox, y: ch - oy, r: 5, maxR: Math.max(cw, ch) * 0.48, life: 0.9, color: '#fff7a1' });
         }
 
-        const palette = slideIdx === 2 ? RAINBOW_PALETTE : FIRE_PALETTE;
+        const palette = slideIdx % 4 === 2 ? RAINBOW_PALETTE : FIRE_PALETTE;
         const pCount = 40 + Math.floor(Math.random() * 16);
         for (let i = 0; i < pCount; i++) {
           const angle = Math.random() * Math.PI * 2;
@@ -2704,6 +2704,7 @@
       const steps = p.steps || [];
       let rafId = null;
       let active = true;
+      let lastDiagIdx = -1;
 
       function renderStart() {
         container.innerHTML = `
@@ -2723,7 +2724,17 @@
       function renderResult() {
         markDayOpened(day.id);
         haptic('success');
-        const metricsHtml = (p.metrics || [])
+        const list = Array.isArray(p.diagnoses) && p.diagnoses.length ? p.diagnoses : null;
+        let diag = p;
+        if (list) {
+          let diagIdx = Math.floor(Math.random() * list.length);
+          if (list.length > 1 && diagIdx === lastDiagIdx) {
+            diagIdx = (diagIdx + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
+          }
+          lastDiagIdx = diagIdx;
+          diag = list[diagIdx];
+        }
+        const metricsHtml = (diag.metrics || [])
           .map(
             (m) => `
               <div class="scan-metric">
@@ -2735,9 +2746,9 @@
           .join('');
         container.innerHTML = `
           <div class="coupon-card seq-reveal">
-            <span class="coupon-card__badge">${p.stamp}</span>
+            <span class="coupon-card__badge">${diag.stamp}</span>
             <div class="scan-metrics">${metricsHtml}</div>
-            <p class="coupon-card__desc" style="margin-bottom:0">${p.verdict}</p>
+            <p class="coupon-card__desc" style="margin-bottom:0">${diag.verdict}</p>
           </div>
           <div style="margin-top:12px">
             <button type="button" id="scan-replay-btn" class="btn-primary btn-secondary">просканировать ещё раз</button>
