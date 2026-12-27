@@ -1636,6 +1636,233 @@
       });
     },
 
+    'cheap-slideshow'(day, container) {
+      markDayOpened(day.id);
+      const p = day.payload;
+      const slides = p.slides || [];
+      let idx = 0;
+      let running = true;
+      let autoTimer = null;
+
+      container.innerHTML = `
+        <div class="card-box">
+          <p>${p.caption}</p>
+        </div>
+        <div class="cheap-stage" id="cheap-stage" title="Нажми для взрывного переключения">
+          <img id="cheap-img" class="cheap-slide-img" alt="">
+          <div id="cheap-flash" class="cheap-flash"></div>
+          <canvas id="cheap-canvas" class="cheap-fx-canvas"></canvas>
+          <div class="cheap-hud">
+            <span id="cheap-fx-tag" class="cheap-tag"></span>
+            <span id="cheap-counter" class="cheap-tag">1 / ${slides.length}</span>
+          </div>
+        </div>
+        <div class="cheap-controls">
+          <button type="button" id="cheap-prev" class="btn-primary btn-secondary">← Назад</button>
+          <button type="button" id="cheap-next" class="btn-primary">Дальше 💥</button>
+        </div>
+      `;
+
+      const stage = container.querySelector('#cheap-stage');
+      const img = container.querySelector('#cheap-img');
+      const flash = container.querySelector('#cheap-flash');
+      const canvas = container.querySelector('#cheap-canvas');
+      const fxTag = container.querySelector('#cheap-fx-tag');
+      const counter = container.querySelector('#cheap-counter');
+      const prevBtn = container.querySelector('#cheap-prev');
+      const nextBtn = container.querySelector('#cheap-next');
+
+      let cw = 320;
+      let ch = 290;
+      let ctx = null;
+      const particles = [];
+      const rings = [];
+      const emojis = [];
+
+      const FIRE_PALETTE = ['#fff7a1', '#ffae00', '#ff4500', '#d4263e', '#ffffff'];
+      const RAINBOW_PALETTE = ['#ff2e63', '#08d9d6', '#fff200', '#7bff00', '#ff6b00', '#ffffff'];
+      const MEME_EMOJIS = ['💥', '🔥', '⚡', '✨', '🎆', '🧨'];
+      const FX_CLASSES = ['fx-spin-zoom', 'fx-slam-bounce', 'fx-barrel-3d', 'fx-quake-zoom'];
+
+      function measureCanvas() {
+        if (!stage || !canvas) return;
+        const r = stage.getBoundingClientRect();
+        cw = canvas.width = Math.max(240, Math.floor(r.width));
+        ch = canvas.height = Math.max(220, Math.floor(r.height));
+        ctx = canvas.getContext('2d');
+      }
+
+      function triggerExplosion(slideIdx) {
+        if (!running) return;
+        haptic('medium');
+
+        if (stage) {
+          stage.classList.remove('is-boom');
+          void stage.offsetWidth;
+          stage.classList.add('is-boom');
+        }
+        if (flash) {
+          flash.classList.remove('is-flashing');
+          void flash.offsetWidth;
+          flash.classList.add('is-flashing');
+        }
+
+        const ox = cw * (0.3 + Math.random() * 0.4);
+        const oy = ch * (0.3 + Math.random() * 0.4);
+
+        rings.push({ x: ox, y: oy, r: 8, maxR: Math.max(cw, ch) * 0.65, life: 1, color: '#ffae00' });
+        if (slideIdx % 2 === 1) {
+          rings.push({ x: cw - ox, y: ch - oy, r: 5, maxR: Math.max(cw, ch) * 0.48, life: 0.9, color: '#fff7a1' });
+        }
+
+        const palette = slideIdx === 2 ? RAINBOW_PALETTE : FIRE_PALETTE;
+        const pCount = 40 + Math.floor(Math.random() * 16);
+        for (let i = 0; i < pCount; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 1.8 + Math.random() * 5.8;
+          particles.push({
+            x: ox,
+            y: oy,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 0.9,
+            r: 2.2 + Math.random() * 4.2,
+            life: 1,
+            decay: 0.016 + Math.random() * 0.018,
+            color: palette[Math.floor(Math.random() * palette.length)]
+          });
+        }
+
+        const eCount = 6 + Math.floor(Math.random() * 5);
+        for (let i = 0; i < eCount; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 1.4 + Math.random() * 3.8;
+          emojis.push({
+            char: MEME_EMOJIS[Math.floor(Math.random() * MEME_EMOJIS.length)],
+            x: ox,
+            y: oy,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 1.2,
+            rot: (Math.random() - 0.5) * 0.6,
+            vrot: (Math.random() - 0.5) * 0.14,
+            size: 18 + Math.floor(Math.random() * 16),
+            life: 1
+          });
+        }
+      }
+
+      function showSlide(targetIdx, withBoom = true) {
+        if (!slides.length) return;
+        idx = ((targetIdx % slides.length) + slides.length) % slides.length;
+        const slide = slides[idx];
+
+        if (img) {
+          FX_CLASSES.forEach((cls) => img.classList.remove(cls));
+          img.src = encodeURI(slide.src);
+          void img.offsetWidth;
+          img.classList.add(slide.fx || FX_CLASSES[idx % FX_CLASSES.length]);
+        }
+        if (fxTag) fxTag.textContent = slide.label || 'FX: BOOM';
+        if (counter) counter.textContent = `${idx + 1} / ${slides.length}`;
+        if (withBoom) triggerExplosion(idx);
+      }
+
+      function resetAutoTimer() {
+        clearInterval(autoTimer);
+        autoTimer = setInterval(() => {
+          if (running) showSlide(idx + 1, true);
+        }, 3500);
+      }
+
+      prevBtn?.addEventListener('click', () => {
+        showSlide(idx - 1, true);
+        resetAutoTimer();
+      });
+      nextBtn?.addEventListener('click', () => {
+        showSlide(idx + 1, true);
+        resetAutoTimer();
+      });
+      stage?.addEventListener('click', () => {
+        showSlide(idx + 1, true);
+        resetAutoTimer();
+      });
+
+      function loop() {
+        if (!running || !ctx) return;
+        ctx.clearRect(0, 0, cw, ch);
+
+        for (let i = rings.length - 1; i >= 0; i--) {
+          const rg = rings[i];
+          rg.r += (rg.maxR - rg.r) * 0.14 + 3;
+          rg.life -= 0.04;
+          if (rg.life <= 0) {
+            rings.splice(i, 1);
+            continue;
+          }
+          ctx.globalAlpha = rg.life * 0.8;
+          ctx.strokeStyle = rg.color;
+          ctx.lineWidth = Math.max(1, 6 * rg.life);
+          ctx.beginPath();
+          ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          pt.vy += 0.14;
+          pt.vx *= 0.985;
+          pt.life -= pt.decay;
+          if (pt.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          ctx.globalAlpha = Math.max(0, pt.life);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r * (0.4 + pt.life * 0.6), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let i = emojis.length - 1; i >= 0; i--) {
+          const em = emojis[i];
+          em.x += em.vx;
+          em.y += em.vy;
+          em.vy += 0.08;
+          em.rot += em.vrot;
+          em.life -= 0.022;
+          if (em.life <= 0) {
+            emojis.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, em.life);
+          ctx.translate(em.x, em.y);
+          ctx.rotate(em.rot);
+          ctx.font = `${em.size}px serif`;
+          ctx.fillText(em.char, 0, 0);
+          ctx.restore();
+        }
+
+        ctx.globalAlpha = 1;
+        requestAnimationFrame(loop);
+      }
+
+      requestAnimationFrame(() => {
+        measureCanvas();
+        showSlide(0, true);
+        loop();
+        resetAutoTimer();
+      });
+
+      return () => {
+        running = false;
+        clearInterval(autoTimer);
+      };
+    },
+
     'random-quotes'(day, container) {
       markDayOpened(day.id);
       const p = day.payload;

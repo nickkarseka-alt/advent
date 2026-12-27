@@ -1288,6 +1288,137 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
   margin-top: 10px;
 }
 
+/* ==========================================================================
+   Дешёвое ретро-слайдшоу со взрывами (2 января — Movie Maker 2007 vibes)
+   ========================================================================== */
+.cheap-stage {
+  position: relative;
+  width: 100%;
+  height: 290px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #050505;
+  border: 1px solid var(--border-strong);
+  margin-top: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cheap-stage.is-boom {
+  animation: cheap-boom-shake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes cheap-boom-shake {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  15% { transform: translate3d(-7px, 4px, 0) rotate(-2deg); }
+  30% { transform: translate3d(7px, -5px, 0) rotate(2deg); }
+  45% { transform: translate3d(-6px, 3px, 0) rotate(-1.5deg); }
+  60% { transform: translate3d(5px, -3px, 0) rotate(1deg); }
+  75% { transform: translate3d(-3px, 2px, 0) rotate(-0.5deg); }
+}
+
+.cheap-slide-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.fx-spin-zoom {
+  animation: fx-spin-zoom 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes fx-spin-zoom {
+  0% { transform: scale(0.05) rotate(-540deg); opacity: 0; }
+  65% { transform: scale(1.08) rotate(8deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.fx-slam-bounce {
+  animation: fx-slam-bounce 0.58s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes fx-slam-bounce {
+  0% { transform: translateY(-120%) scale(1.35, 0.75); opacity: 0; }
+  55% { transform: translateY(8%) scale(0.92, 1.08); opacity: 1; }
+  80% { transform: translateY(-3%) scale(1.03, 0.97); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+.fx-barrel-3d {
+  animation: fx-barrel-3d 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes fx-barrel-3d {
+  0% { transform: perspective(420px) rotateY(720deg) rotateX(180deg) scale(0.15); opacity: 0; }
+  100% { transform: perspective(420px) rotateY(0deg) rotateX(0deg) scale(1); opacity: 1; }
+}
+
+.fx-quake-zoom {
+  animation: fx-quake-zoom 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes fx-quake-zoom {
+  0% { transform: scale(2.8) rotate(22deg); filter: blur(6px) brightness(2); opacity: 0; }
+  60% { transform: scale(0.95) rotate(-4deg); filter: blur(0) brightness(1.1); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); filter: blur(0) brightness(1); opacity: 1; }
+}
+
+.cheap-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.cheap-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.cheap-flash.is-flashing {
+  animation: cheap-flash-pop 0.35s ease-out both;
+}
+
+@keyframes cheap-flash-pop {
+  0% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
+.cheap-hud {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.cheap-tag {
+  background: rgba(7, 7, 8, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--white);
+}
+
+.cheap-controls {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 .minigame-hud {
   display: flex;
   justify-content: space-between;
