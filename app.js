@@ -314,7 +314,7 @@
           const p = ch.audio.play();
           if (p && typeof p.then === 'function') {
             p.then(() => {
-              if (ch.targetFade === 0 || userMuted || videoIsPlaying) {
+              if (ch.targetFade === 0 || userMuted) {
                 safePause(ch.audio);
                 return;
               }
@@ -348,13 +348,13 @@
     function ensureMenuTrackLoaded() {
       const wanted = resolveMenuTrackForStage(activeStage);
       if (!wanted || menuCh.src === wanted) return;
-      const shouldPlay = unlockedOnce && !inCardModal && !videoIsPlaying && !userMuted && savedVol > 0;
+      const shouldPlay = unlockedOnce && !inCardModal && !userMuted && savedVol > 0;
       menuCh.src = wanted;
       menuCh.currentFade = 0;
       applyChannelVolume(menuCh);
       menuCh.audio.src = wanted;
       if (shouldPlay) {
-        fadeTo(menuCh, 1, 1100);
+        fadeTo(menuCh, videoIsPlaying ? 0.35 : 1, 1100);
       }
     }
 
@@ -393,23 +393,18 @@
         return;
       }
 
-      if (videoIsPlaying) {
-        fadeTo(menuCh, 0, 280);
-        fadeTo(cardCh, 0, 280);
-        syncButtonUI();
-        return;
-      }
+      const targetLevel = videoIsPlaying ? 0.35 : 1;
 
       if (inCardModal && activeCardHasTrack && cardCh.src) {
-        fadeTo(menuCh, 0, menuFadeOutMs);
-        fadeTo(cardCh, 1, cardFadeInMs);
+        fadeTo(menuCh, 0, videoIsPlaying ? 320 : menuFadeOutMs);
+        fadeTo(cardCh, targetLevel, videoIsPlaying ? 350 : cardFadeInMs);
         syncButtonUI();
         return;
       }
 
       fadeTo(cardCh, 0, cardFadeOutMs, { resetOnZero: true });
       if (menuCh.src) {
-        fadeTo(menuCh, 1, menuFadeInMs);
+        fadeTo(menuCh, targetLevel, videoIsPlaying ? 350 : menuFadeInMs);
       }
       syncButtonUI();
     }
