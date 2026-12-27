@@ -3188,7 +3188,7 @@
       const resultEl = container.querySelector('#wheel-result');
       const FILLS = ['#141418', '#6e121f', '#232329'];
 
-      const size = 264;
+      const size = 280;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       if (canvas) {
         canvas.width = size * dpr;
@@ -3201,6 +3201,26 @@
       let rafId = null;
       let lastLandedIdx = -1;
 
+      function wrapWheelLabel(label, maxCharsPerLine = 11) {
+        const text = String(label || '').trim();
+        if (!text) return [''];
+        const words = text.split(/\s+/);
+        if (words.length <= 1 || text.length <= maxCharsPerLine) return [text];
+
+        let bestSplit = 1;
+        let bestDiff = Infinity;
+        for (let i = 1; i < words.length; i++) {
+          const left = words.slice(0, i).join(' ');
+          const right = words.slice(i).join(' ');
+          const diff = Math.abs(left.length - right.length);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            bestSplit = i;
+          }
+        }
+        return [words.slice(0, bestSplit).join(' '), words.slice(bestSplit).join(' ')];
+      }
+
       function drawWheel(rot) {
         if (!ctx) return;
         ctx.save();
@@ -3209,6 +3229,9 @@
         const cx = size / 2;
         const cy = size / 2;
         const rad = size / 2 - 4;
+        const textR = rad * 0.62;
+        const maxWidth = rad * 0.58;
+        const lineH = 13.5;
 
         ctx.translate(cx, cy);
         ctx.rotate(rot);
@@ -3228,16 +3251,20 @@
 
           ctx.save();
           ctx.rotate(a0 + arc / 2);
-          ctx.textAlign = 'right';
+          ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillStyle = '#f2f2f4';
           ctx.font = '600 11px Inter, sans-serif';
-          ctx.fillText(sectors[i]?.label || '', rad - 14, 0);
+          const lines = wrapWheelLabel(sectors[i]?.label || '', 11);
+          const startY = -((lines.length - 1) * lineH) / 2;
+          for (let li = 0; li < lines.length; li++) {
+            ctx.fillText(lines[li], textR, startY + li * lineH, maxWidth);
+          }
           ctx.restore();
         }
 
         ctx.beginPath();
-        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.arc(0, 0, 11, 0, Math.PI * 2);
         ctx.fillStyle = '#f2f2f4';
         ctx.fill();
         ctx.strokeStyle = '#070708';

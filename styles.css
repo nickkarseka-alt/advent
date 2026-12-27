@@ -1784,8 +1784,9 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
 /* День 10: Колесо выбора */
 .wheel-stage {
   position: relative;
-  width: 264px;
-  height: 264px;
+  width: 280px;
+  max-width: 100%;
+  height: 280px;
   margin: 14px auto 12px;
 }
 
@@ -1805,8 +1806,9 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
 
 .wheel-canvas {
   display: block;
-  width: 264px;
-  height: 264px;
+  width: 280px;
+  max-width: 100%;
+  height: 280px;
   border-radius: 50%;
   border: 2px solid var(--border-strong);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72);
