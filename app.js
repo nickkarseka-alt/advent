@@ -681,6 +681,7 @@
   let shakeGeneration = 1;
   let accumProgress = 0;
   let whisperShownThisSession = false;
+  let whisperHideTimer = null;
   const shakeBursts = [];
   const mergedFwSparks = [];
   let spawnMergedFirework = null;
@@ -695,9 +696,17 @@
   }
 
   function setShakeWhisperVisible(visible) {
+    clearTimeout(whisperHideTimer);
+    whisperHideTimer = null;
     const el = document.getElementById('shake-whisper');
     if (!el) return;
     el.classList.toggle('is-visible', visible);
+    if (visible) {
+      whisperHideTimer = setTimeout(() => {
+        whisperHideTimer = null;
+        el.classList.remove('is-visible');
+      }, 3000);
+    }
   }
 
   // Индивидуальные параметры накопления для каждого блока (чтобы набирался везде по-разному)
@@ -776,7 +785,7 @@
       prof.tile.style.setProperty('--tile-snow', curved.toFixed(3));
     }
 
-    // Когда снег полностью насыпался — аккуратно показываем подсказку потрясти телефон (только 1 раз за сессию)
+    // Когда снег полностью насыпался — аккуратно показываем подсказку потрясти телефон (1 раз за сессию, скрывается через 3 сек)
     if (accumProgress >= 1 && !whisperShownThisSession) {
       whisperShownThisSession = true;
       setShakeWhisperVisible(true);
