@@ -184,7 +184,7 @@ window.ADVENT_CONFIG = {
       numLabel: "01",
       shortDate: "01.01",
       dateLabel: "1 января",
-      lockedMessage: "Куда жмешь блять!",
+      lockedMessage: "Куда жмешь блять?! Это на Новый Год!",
       gridArea: "5 / 4 / 6 / 5", // правый нижний угол (1x1 — рыже-белая щека Ричард!)
       tone: "ash",
       art: "",
