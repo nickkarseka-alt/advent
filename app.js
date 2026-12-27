@@ -3110,8 +3110,7 @@
           <canvas id="paint-canvas" class="paint-canvas" width="720" height="720" aria-label="Холст для рисования"></canvas>
         </div>
         <div class="paint-actions">
-          <button type="button" id="paint-copy-btn" class="btn-primary">${p.copyBtn || 'Скопировать картинку'}</button>
-          <button type="button" id="paint-share-btn" class="btn-primary btn-secondary">${p.shareBtn || 'Отправить / сохранить'}</button>
+          <button type="button" id="paint-send-tg-btn" class="btn-primary">${p.actionBtn || 'Скопировать и отправить в ТГ'}</button>
         </div>
         <div id="paint-status" class="paint-status" role="status" aria-live="polite"></div>
         <div id="paint-preview" class="paint-preview" hidden>
@@ -3128,8 +3127,7 @@
       const bgBtn = container.querySelector('#paint-bg-btn');
       const undoBtn = container.querySelector('#paint-undo-btn');
       const clearBtn = container.querySelector('#paint-clear-btn');
-      const copyBtn = container.querySelector('#paint-copy-btn');
-      const shareBtn = container.querySelector('#paint-share-btn');
+      const sendTgBtn = container.querySelector('#paint-send-tg-btn');
       const statusEl = container.querySelector('#paint-status');
       const previewEl = container.querySelector('#paint-preview');
       const previewImg = container.querySelector('#paint-export-img');
@@ -3422,15 +3420,26 @@
       canvas?.addEventListener('pointerup', endStroke);
       canvas?.addEventListener('pointercancel', endStroke);
 
-      copyBtn?.addEventListener('click', async () => {
+      sendTgBtn?.addEventListener('click', async () => {
+        let copied = false;
+        let clipboardPromise = null;
+
+        if (navigator.clipboard?.write && typeof window.ClipboardItem === 'function') {
+          try {
+            clipboardPromise = navigator.clipboard.write([
+              new ClipboardItem({ 'image/png': canvasToBlob() })
+            ]);
+          } catch (_) {
+            clipboardPromise = null;
+          }
+        }
+
         markDayOpened(day.id);
         updatePreviewImage();
 
-        let copied = false;
-        if (navigator.clipboard?.write && typeof window.ClipboardItem === 'function') {
+        if (clipboardPromise) {
           try {
-            const blobPromise = canvasToBlob();
-            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
+            await clipboardPromise;
             copied = true;
           } catch (_) {
             try {
@@ -3441,19 +3450,20 @@
           }
         }
 
+        const shareUrl = p.tgShareUrl || 'https://t.me/MaKMAFEKbot';
+        const shareText = p.tgShareText || 'смотри че нарисовала 🎨';
+        const shareLink = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
+
         if (copied) {
           haptic('success');
-          showStatus('Скопировано! Вставь картинку в любой чат');
-        } else {
-          haptic('light');
-          showStatus('Зажми картинку ниже → «Скопировать» или жми «Отправить»');
-          previewEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          showStatus('Картинка скопирована! Выбери чат в ТГ и нажми «Вставить»');
+          if (tg?.openTelegramLink) {
+            setTimeout(() => tg.openTelegramLink(shareLink), 220);
+          } else {
+            window.open(shareLink, '_blank', 'noopener');
+          }
+          return;
         }
-      });
-
-      shareBtn?.addEventListener('click', async () => {
-        markDayOpened(day.id);
-        updatePreviewImage();
 
         try {
           const blob = await canvasToBlob();
@@ -3468,23 +3478,11 @@
               if (err?.name === 'AbortError') return;
             }
           }
+        } catch (_) {}
 
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = 'makmafya-art.png';
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 4000);
-          haptic('success');
-          showStatus('Картинка сохранена! Можно также скопировать рисунок ниже');
-          previewEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        } catch (_) {
-          haptic('light');
-          showStatus('Зажми картинку ниже → «Сохранить» или «Скопировать»');
-          previewEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
+        haptic('light');
+        showStatus('Зажми картинку ниже → «Скопировать» и вставь в любой чат ТГ');
+        previewEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       });
 
       return () => {

@@ -1713,7 +1713,7 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
 
 .paint-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 8px;
   margin-top: 10px;
 }
