@@ -354,18 +354,6 @@ body {
   transform: scale(0.98);
 }
 
-.header__title-hint {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--burgundy);
-  color: var(--white);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 500;
-}
-
 .header__sub {
   margin: 6px 0 0;
   font-size: 12px;
@@ -723,12 +711,6 @@ body {
   min-height: 0;
 }
 
-.board-footer__timer {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--grey-dim);
-}
-
 .merge-btn {
   appearance: none;
   padding: 5px 10px;
@@ -896,6 +878,8 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
 
 .day-dialog__body {
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   font-size: 14px;
   line-height: 1.55;
   color: #d4d4d8;
@@ -948,31 +932,11 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
   margin-bottom: 0;
 }
 
-.meme-img {
-  display: block;
-  width: 100%;
-  max-height: 250px;
-  object-fit: cover;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  margin-bottom: 12px;
-}
-
 .signature {
   margin-top: 12px;
   font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--grey);
-}
-
-.scratch-wrap {
-  position: relative;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  min-height: 184px;
-  user-select: none;
 }
 
 .coupon-card {
@@ -1034,21 +998,6 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
   background: #080809;
   border: 1px solid var(--border);
   margin-bottom: 12px;
-}
-
-.cinema-strip {
-  display: flex;
-  justify-content: space-between;
-  padding: 6px 10px;
-  background: var(--surface);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--grey);
-  border-bottom: 1px solid var(--border);
-}
-
-.cinema-strip__rec {
-  color: var(--burgundy-bright);
 }
 
 .cinema-video {
@@ -1136,18 +1085,6 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
 
 .video-circle-wrap.is-playing .video-circle__overlay {
   opacity: 0;
-}
-
-.video-circle-hint {
-  margin-top: 7px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--grey);
-}
-
-.cinema-placeholder {
-  padding: 28px 16px;
-  text-align: center;
 }
 
 .fireworks-box {
@@ -1428,33 +1365,6 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
   margin: 10px auto 0;
 }
 
-.minigame-hud {
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--white);
-  margin-bottom: 8px;
-}
-
-.minigame-canvas {
-  display: block;
-  width: 100%;
-  height: 215px;
-  border-radius: var(--radius-md);
-  background: #080809;
-  border: 1px solid var(--border);
-  touch-action: manipulation;
-  cursor: pointer;
-}
-
-.quiz-step {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--burgundy-bright);
-  margin-bottom: 6px;
-}
-
 .quiz-question {
   font-size: 16px;
   font-weight: 600;
@@ -1483,81 +1393,6 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
 
 .quiz-opt:hover {
   border-color: var(--burgundy-bright);
-}
-
-.verdict-tag {
-  display: inline-block;
-  padding: 3px 9px;
-  border-radius: 4px;
-  background: var(--burgundy);
-  color: var(--white);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  margin-bottom: 8px;
-}
-
-.vinyl-player {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-}
-
-.vinyl-disc {
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at center, #050505 0 6px, var(--burgundy) 7px 23px, #26262a 23px 24px, #111113 25px 100%);
-  border: 1px solid var(--border-strong);
-}
-
-.vinyl-disc.is-spinning {
-  animation: spin-vinyl 4.5s linear infinite;
-}
-
-@keyframes spin-vinyl {
-  to { transform: rotate(360deg); }
-}
-
-.track-list {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.track-item {
-  width: 100%;
-  text-align: left;
-  padding: 10px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--white);
-  font-family: var(--font-sans);
-  cursor: pointer;
-}
-
-.track-item.is-active {
-  border-color: var(--burgundy-bright);
-  background: var(--burgundy-tint);
-}
-
-.track-item__title {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.track-item__artist {
-  font-size: 12px;
-  color: var(--grey);
-}
-
-.track-item__note {
-  margin-top: 4px;
-  font-size: 12.5px;
-  color: #c4c4cc;
 }
 
 .noir-toast {
@@ -1590,7 +1425,7 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
   scale: 0.98;
 }
 
-:where(.btn-primary, .quiz-opt, .runaway-btn, .legend-card):focus-visible {
+:where(.btn-primary, .quiz-opt):focus-visible {
   outline: 2px solid var(--white);
   outline-offset: 2px;
 }
@@ -1703,85 +1538,7 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
   line-height: 1.25;
 }
 
-/* День 8: Имба-комбо */
-.combo-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 10px 0 12px;
-}
-
-.combo-legend__chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: var(--surface-elevated);
-  border: 1px solid var(--border);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--white);
-}
-
-.combo-legend__chip--bad {
-  border-color: rgba(143, 24, 41, 0.7);
-  color: #f4a4b2;
-}
-
-.minigame-canvas--combo {
-  height: 256px;
-}
-
-/* День 9: Кнопка мотивации */
-.runaway-arena {
-  position: relative;
-  height: 224px;
-  margin-top: 12px;
-  border-radius: var(--radius-md);
-  border: 1px dashed var(--border-strong);
-  background: #09090b;
-  overflow: hidden;
-}
-
-.runaway-btn {
-  position: absolute;
-  top: 0;
-  left: 0;
-  padding: 10px 16px;
-  border-radius: 6px;
-  border: 1px solid var(--burgundy-bright);
-  background: var(--burgundy);
-  color: var(--white);
-  font-family: var(--font-sans);
-  font-size: 13.5px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
-  touch-action: manipulation;
-}
-
-.runaway-btn:hover {
-  background: var(--burgundy-bright);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .runaway-btn {
-    transition-duration: 0.01s;
-  }
-}
-
-.runaway-quip {
-  margin-top: 8px;
-  min-height: 20px;
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--grey);
-}
-
-/* День 10: Колесо выбора */
+/* День 9: Колесо выбора */
 .wheel-stage {
   position: relative;
   width: 280px;
@@ -1812,215 +1569,6 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
   border-radius: 50%;
   border: 2px solid var(--border-strong);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72);
-}
-
-/* День 11: Смена на кирпичах */
-.brick-arena {
-  margin-top: 12px;
-  padding: 14px;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
-.brick-hud {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--white);
-}
-
-.brick-wall {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
-  margin: 12px 0;
-}
-
-.brick-slot {
-  height: 28px;
-  border-radius: 4px;
-  border: 1px dashed var(--border-strong);
-  background: rgba(7, 7, 8, 0.55);
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.brick-slot.is-laid {
-  border-style: solid;
-  border-color: var(--burgundy-bright);
-  background:
-    linear-gradient(145deg, rgba(143, 24, 41, 0.9), rgba(82, 13, 23, 0.96));
-  animation: brick-drop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.brick-slot:nth-child(even).is-laid {
-  border-color: #3f3f46;
-  background:
-    linear-gradient(145deg, #27272c, #18181c);
-}
-
-@keyframes brick-drop {
-  from {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.92);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .brick-slot.is-laid {
-    animation: cheap-fade-calm 0.2s ease both;
-  }
-}
-
-.brick-quip {
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: #d4d4d8;
-  min-height: 18px;
-}
-
-/* День 12: Права машиниста */
-.license-card {
-  position: relative;
-  padding: 16px;
-  border-radius: var(--radius-md);
-  background:
-    linear-gradient(155deg, rgba(110, 18, 31, 0.24), transparent 65%),
-    var(--surface);
-  border: 1px solid var(--border-strong);
-  overflow: hidden;
-}
-
-.license-card__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding-bottom: 10px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--white);
-}
-
-.license-card__num {
-  color: var(--grey);
-}
-
-.license-card__grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px 12px;
-  margin-bottom: 12px;
-}
-
-.license-field__lbl {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  text-transform: uppercase;
-  color: var(--grey);
-  margin-bottom: 2px;
-}
-
-.license-field__val {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--white);
-}
-
-.license-stamp {
-  display: inline-block;
-  margin-bottom: 10px;
-  padding: 3px 10px;
-  border-radius: 4px;
-  border: 1.5px solid var(--burgundy-bright);
-  color: #f4a4b2;
-  background: rgba(143, 24, 41, 0.2);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  transform: rotate(-3deg);
-}
-
-/* День 13: Топ-3 причины */
-.legend-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.legend-card {
-  width: 100%;
-  text-align: left;
-  padding: 13px 14px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--white);
-  font-family: var(--font-sans);
-  cursor: pointer;
-  transition: border-color 0.2s ease, background-color 0.2s ease, scale 150ms ease-out;
-}
-
-.legend-card:active {
-  scale: 0.99;
-}
-
-.legend-card.is-open {
-  border-color: var(--border-strong);
-  border-left-color: var(--burgundy-bright);
-  background:
-    linear-gradient(120deg, rgba(110, 18, 31, 0.16), transparent 65%),
-    var(--surface-elevated);
-}
-
-.legend-card__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-}
-
-.legend-card__title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--white);
-}
-
-.legend-card__num {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--burgundy-bright);
-  margin-right: 6px;
-}
-
-.legend-card__hint {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--grey);
-  flex-shrink: 0;
-}
-
-.legend-card__body {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: #d4d4d8;
-  animation: pop-after-video 0.26s ease both;
 }
 
 /* День 8: Мини-Paint (давай порисуем) */

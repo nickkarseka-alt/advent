@@ -10,9 +10,11 @@
   const loreDialog = document.getElementById('lore-dialog');
 
   let tg = null;
+  let tgInitialized = false;
   function initTelegram() {
     tg = window.Telegram?.WebApp;
-    if (!tg) return;
+    if (!tg || tgInitialized) return;
+    tgInitialized = true;
     try {
       tg.ready();
       tg.expand();
@@ -370,6 +372,14 @@
       }
     });
 
+    cardCh.audio.addEventListener('error', () => {
+      if (cardCh.src) {
+        cardCh.src = '';
+        activeCardHasTrack = false;
+        reconcile({ menuFadeInMs: 800 });
+      }
+    });
+
     function syncButtonUI() {
       const btn = document.getElementById('sound-toggle');
       const slider = document.getElementById('volume-slider');
@@ -417,6 +427,9 @@
       const wanted = resolveMenuTrackForStage(activeStage);
       if (wanted && wanted !== menuCh.src) {
         ensureMenuTrackLoaded();
+        if (unlockedOnce && !inCardModal && !userMuted && savedVol > 0) {
+          reconcile({ menuFadeInMs: 900 });
+        }
       }
     }
 
@@ -510,7 +523,12 @@
       wireWebAudioGain();
       if (userMuted || savedVol === 0) {
         userMuted = false;
-        if (savedVol === 0) savedVol = 0.25;
+        if (savedVol === 0) {
+          savedVol = 0.25;
+          try {
+            localStorage.setItem(VOLUME_KEY, String(savedVol));
+          } catch (_) {}
+        }
         unlockedOnce = true;
         reconcile({ menuFadeInMs: 800, cardFadeInMs: 700 });
       } else {
@@ -521,7 +539,25 @@
       return !userMuted;
     }
 
-    return { init, toggle, enterCard, exitCard, setVideoPlaying, setStage };
+    function suspend() {
+      if (fadeTimer) {
+        clearInterval(fadeTimer);
+        fadeTimer = null;
+      }
+      menuCh.currentFade = 0;
+      cardCh.currentFade = 0;
+      applyAllVolumes();
+      safePause(menuCh.audio);
+      safePause(cardCh.audio);
+    }
+
+    function resume() {
+      if (!userMuted && unlockedOnce && savedVol > 0) {
+        reconcile({ menuFadeInMs: 900, cardFadeInMs: 700 });
+      }
+    }
+
+    return { init, toggle, enterCard, exitCard, setVideoPlaying, setStage, suspend, resume };
   })();
 
   // ==========================================================================
@@ -598,7 +634,7 @@
       driftsEl.innerHTML = buildBottomDriftsSVG(weatherStage * 577 + shakeGeneration * 2027);
     }
 
-    // 3. Обновляем индивидуальный снег на всех 14 плитках календаря
+    // 3. Обновляем индивидуальный снег на всех плитках календаря
     tileSnowProfiles = [];
     const tiles = document.querySelectorAll('.bento-tile');
     tiles.forEach((tile) => {
@@ -766,7 +802,7 @@
 
     const MAX_FLAKES = reducedMotion ? 90 : 920;
     // Каждая снежинка летит строго в ОДНОМ постоянном направлении (без метаний вправо/вниз),
-    // а к 14-му дню количество и скорость вырастают в плотную настоящую метель!
+    // а к финальному дню количество и скорость вырастают в плотную настоящую метель!
     const flakes = Array.from({ length: MAX_FLAKES }, (_, i) => {
       const depth = 0.25 + Math.random() * 0.75;
       const angleOffset = (Math.random() - 0.5) * 0.08;
@@ -821,8 +857,6 @@
       lastTime = now;
       const step60 = dt * 60;
 
-      ctx.clearRect(0, 0, w, h);
-
       if (accumProgress < 1) {
         const fillDuration = getFillDurationSec(weatherStage);
         accumProgress = Math.min(1, accumProgress + dt / fillDuration);
@@ -833,10 +867,18 @@
         }
       }
 
+      if (reducedMotion && shakeBursts.length === 0 && mergedFwSparks.length === 0) {
+        ctx.clearRect(0, 0, w, h);
+        requestAnimationFrame(draw);
+        return;
+      }
+
+      ctx.clearRect(0, 0, w, h);
+
       const targetT = (weatherStage - 1) / Math.max(1, TOTAL_DAYS - 1);
       smoothT += (targetT - smoothT) * (1 - Math.exp(-dt * 1.25));
 
-      // С каждым днём снега заметно больше: от ~45 снежинок в День 1 до 920 в плотную метель Дня 14!
+      // С каждым днём снега заметно больше: от ~45 снежинок в День 1 до 920 в плотную метель!
       const activeCount = Math.round(45 + Math.pow(smoothT, 1.15) * (MAX_FLAKES - 45));
       const baseSpeed = 0.75 + Math.pow(smoothT, 1.1) * 3.15;
       const fadeStep = dt * 0.95;
@@ -935,7 +977,7 @@
         ctx.globalAlpha = 1;
       }
 
-      if (!reducedMotion) requestAnimationFrame(draw);
+      requestAnimationFrame(draw);
     }
     requestAnimationFrame(draw);
   }
@@ -1216,39 +1258,6 @@
     }
   }
 
-  function updateCountdown() {
-    const el = document.getElementById('countdown-text');
-    if (!el) return;
-
-    const now = new Date();
-    const todayISO = getLocalISODate(now);
-    const firstDate = CONFIG.days[0]?.unlockDate;
-
-    if (firstDate && todayISO < firstDate) {
-      const [y, m, d] = firstDate.split('-').map(Number);
-      const target = new Date(y, m - 1, d, 0, 0, 0);
-      const diff = Math.max(0, target - now);
-      const hrs = String(Math.floor(diff / 3600000)).padStart(2, '0');
-      const mins = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
-      const secs = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
-      el.textContent = `старт ${CONFIG.days[0]?.shortDate || '29.12'} через ${hrs}:${mins}:${secs}`;
-      return;
-    }
-
-    const nextDay = CONFIG.days.find((d) => d.unlockDate > todayISO);
-    if (!nextDay) {
-      el.textContent = `все ${TOTAL_DAYS} дней доступны`;
-      return;
-    }
-
-    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
-    const diff = Math.max(0, midnight - now);
-    const hrs = String(Math.floor(diff / 3600000)).padStart(2, '0');
-    const mins = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
-    const secs = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
-    el.textContent = `следующая дата через ${hrs}:${mins}:${secs}`;
-  }
-
   function markDayOpened(dayId) {
     if (!openedIds.has(dayId)) {
       openedIds.add(dayId);
@@ -1306,7 +1315,7 @@
         </div>
       `;
 
-      tile.addEventListener('click', () => handleTileClick(day, tile));
+      tile.addEventListener('click', (e) => handleTileClick(day, tile, e));
       grid.appendChild(tile);
     }
 
@@ -1314,7 +1323,13 @@
     requestAnimationFrame(syncPuzzleSlices);
   }
 
-  function handleTileClick(day, tileEl) {
+  function handleTileClick(day, tileEl, event) {
+    if (isMergedView) {
+      haptic('light');
+      spawnMergedFirework?.(event?.clientX, event?.clientY);
+      return;
+    }
+
     if (!isDayUnlocked(day)) {
       haptic('error');
       tileEl.classList.remove('is-shaking');
@@ -1351,6 +1366,7 @@
     body.innerHTML = '';
 
     dialog.showModal();
+    body.scrollTop = 0;
     tg?.BackButton?.show?.();
 
     const renderer = DAY_RENDERERS[day.type];
@@ -1625,34 +1641,27 @@
       };
     },
 
-    note(day, container) {
-      markDayOpened(day.id);
-      const p = day.payload;
-      const imgHTML = p.imageSrc ? `<img src="${p.imageSrc}" alt="" class="meme-img">` : '';
-      container.innerHTML = `
-        ${imgHTML}
-        <div class="card-box">
-          ${p.paragraphs.map((txt) => `<p>${txt}</p>`).join('')}
-          ${p.signature ? `<div class="signature">${p.signature}</div>` : ''}
-        </div>
-        <div style="margin-top:12px">
-          <button type="button" class="btn-primary" id="note-ok-btn">${p.buttonLabel || 'Понятно'}</button>
-        </div>
-      `;
-      container.querySelector('#note-ok-btn')?.addEventListener('click', () => {
-        haptic('success');
-        closeTopLayer(dialog);
-      });
-    },
-
     'cheap-slideshow'(day, container) {
       const p = day.payload;
       const slides = p.slides || [];
       let idx = 0;
       let running = true;
+      let rafId = null;
       let scratchRevealed = false;
       let autoTimer = null;
       let step1Timer = null;
+      const preloadedSlides = new Set();
+
+      function preloadNeighbors(centerIdx) {
+        if (!slides.length) return;
+        for (const offset of [1, 2]) {
+          const rawSrc = slides[(centerIdx + offset) % slides.length]?.src;
+          if (!rawSrc || preloadedSlides.has(rawSrc)) continue;
+          preloadedSlides.add(rawSrc);
+          const pre = new Image();
+          pre.src = encodeURI(rawSrc);
+        }
+      }
 
       container.innerHTML = `
         <div class="card-box seq-reveal">
@@ -1784,6 +1793,7 @@
           }
         }
         if (withBoom) triggerExplosion(idx);
+        preloadNeighbors(idx);
       }
 
       function resetAutoTimer() {
@@ -1854,7 +1864,7 @@
         }
 
         ctx.globalAlpha = 1;
-        requestAnimationFrame(loop);
+        rafId = requestAnimationFrame(loop);
       }
 
       function completeScratch() {
@@ -1990,6 +2000,7 @@
 
       step1Btn?.addEventListener('click', () => {
         haptic('light');
+        preloadNeighbors(-1);
         if (step1Wrap) step1Wrap.hidden = true;
         if (step2Wrap) {
           step2Wrap.hidden = false;
@@ -2029,137 +2040,11 @@
         running = false;
         clearTimeout(step1Timer);
         clearInterval(autoTimer);
-      };
-    },
-
-    'random-quotes'(day, container) {
-      markDayOpened(day.id);
-      const p = day.payload;
-      let idx = 0;
-
-      container.innerHTML = `
-        <p style="margin:0 0 10px;font-size:13px;color:var(--grey)">${p.intro}</p>
-        <div class="card-box" id="quote-box" style="min-height:92px;display:grid;align-items:center">
-          <p>“${p.quotes[0]}”</p>
-        </div>
-        <div style="margin-top:12px">
-          <button type="button" class="btn-primary" id="next-quote-btn">Следующий факт (1 / ${p.quotes.length})</button>
-        </div>
-      `;
-
-      const box = container.querySelector('#quote-box');
-      const btn = container.querySelector('#next-quote-btn');
-      btn?.addEventListener('click', () => {
-        haptic('light');
-        idx = (idx + 1) % p.quotes.length;
-        box.innerHTML = `<p>“${p.quotes[idx]}”</p>`;
-        btn.textContent = `Следующий факт (${idx + 1} / ${p.quotes.length})`;
-      });
-    },
-
-    'scratch-coupon'(day, container) {
-      const p = day.payload;
-      const alreadyOpened = openedIds.has(day.id);
-
-      container.innerHTML = `
-        <div class="scratch-wrap" id="scratch-wrap">
-          <div class="coupon-card">
-            <span class="coupon-card__badge">${p.badge}</span>
-            <h2 class="coupon-card__title">${p.couponTitle}</h2>
-            <p class="coupon-card__desc">${p.couponDesc}</p>
-            <div class="coupon-card__code">${p.couponCode}</div>
-          </div>
-          ${alreadyOpened ? '' : '<canvas class="scratch-canvas" id="scratch-canvas"></canvas>'}
-        </div>
-        <p style="text-align:center;font-size:12px;margin:10px 0 0;color:var(--grey)">
-          ${alreadyOpened ? 'Купон открыт · Кусочек пазла на доске тоже!' : 'Сотри верхний слой пальцем или мышкой'}
-        </p>
-      `;
-
-      if (alreadyOpened) return;
-
-      requestAnimationFrame(() => {
-        const canvas = container.querySelector('#scratch-canvas');
-        const wrap = container.querySelector('#scratch-wrap');
-        if (!canvas || !wrap) return;
-
-        const rect = wrap.getBoundingClientRect();
-        const w = Math.max(260, Math.floor(rect.width));
-        const h = Math.max(180, Math.floor(rect.height));
-        canvas.width = w;
-        canvas.height = h;
-
-        const ctx = canvas.getContext('2d');
-        const grad = ctx.createLinearGradient(0, 0, w, h);
-        grad.addColorStop(0, '#18181c');
-        grad.addColorStop(0.5, '#2d2d34');
-        grad.addColorStop(1, '#141417');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, w, h);
-
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-        ctx.strokeRect(10, 10, w - 20, h - 20);
-
-        ctx.fillStyle = '#f2f2f4';
-        ctx.font = '500 12px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(p.foilText || 'ПОТРИ ПАЛЬЦЕМ', w / 2, h / 2 + 4);
-
-        let drawing = false;
-        let moves = 0;
-        let revealed = false;
-
-        function scratchAt(e) {
-          if (!drawing || revealed) return;
-          const r = canvas.getBoundingClientRect();
-          const x = ((e.clientX - r.left) / r.width) * w;
-          const y = ((e.clientY - r.top) / r.height) * h;
-
-          ctx.globalCompositeOperation = 'destination-out';
-          ctx.beginPath();
-          ctx.arc(x, y, 24, 0, Math.PI * 2);
-          ctx.fill();
-
-          moves += 1;
-          if (moves % 10 === 0) {
-            haptic('light');
-            const img = ctx.getImageData(0, 0, w, h).data;
-            let clear = 0;
-            const total = img.length / 16;
-            for (let i = 3; i < img.length; i += 16) {
-              if (img[i] < 128) clear++;
-            }
-            if (clear / total > 0.4) {
-              revealed = true;
-              haptic('success');
-              canvas.style.opacity = '0';
-              canvas.style.pointerEvents = 'none';
-              markDayOpened(day.id);
-              showToast('Купон и фрагмент пазла открыты');
-            }
-          }
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
         }
-
-        canvas.addEventListener('pointerdown', (e) => {
-          drawing = true;
-          canvas.setPointerCapture?.(e.pointerId);
-          scratchAt(e);
-        });
-        canvas.addEventListener('pointermove', scratchAt);
-        canvas.addEventListener('pointerup', () => {
-          drawing = false;
-        });
-      });
-    },
-
-    'cinema-video'(day, container) {
-      markDayOpened(day.id);
-      const p = day.payload;
-      renderCinemaBlock(container, p);
-      const captionBox = document.createElement('div');
-      captionBox.className = 'card-box';
-      captionBox.innerHTML = `<p>${p.caption}</p>`;
-      container.appendChild(captionBox);
+      };
     },
 
     'midnight-fireworks'(day, container) {
@@ -2177,6 +2062,7 @@
       `;
 
       let running = true;
+      let rafId = null;
       let autoTimer = null;
       let extraTimer = null;
 
@@ -2255,7 +2141,7 @@
             ctx.fill();
           }
           ctx.globalAlpha = 1;
-          requestAnimationFrame(loop);
+          rafId = requestAnimationFrame(loop);
         }
         loop();
       });
@@ -2264,6 +2150,10 @@
         running = false;
         clearInterval(autoTimer);
         clearTimeout(extraTimer);
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
       };
     },
 
@@ -2412,313 +2302,11 @@
       };
     },
 
-    'tarot-spread'(day, container) {
-      const p = day.payload;
-      const flipped = new Set();
-
-      container.innerHTML = `
-        <p style="margin:0 0 10px;font-size:13px;color:var(--grey)">${p.intro}</p>
-        <div class="tarot-grid">
-          ${p.cards
-            .map(
-              (c, idx) => `
-            <button type="button" class="tarot-card" data-idx="${idx}">
-              <div class="tarot-card__inner">
-                <div class="tarot-card__face tarot-card__back">
-                  <span class="tarot-card__num">2027</span>
-                  <span style="color:var(--burgundy-bright)">${PAW_SVG}</span>
-                  <span style="font-size:11px;color:var(--grey)">${c.category}</span>
-                </div>
-                <div class="tarot-card__face tarot-card__front">
-                  <span class="tarot-card__num">#${c.numeral}</span>
-                  <span class="tarot-card__name">${c.name}</span>
-                  <span style="font-family:var(--font-mono);font-size:9.5px;color:var(--grey)">открыто</span>
-                </div>
-              </div>
-            </button>
-          `
-            )
-            .join('')}
-        </div>
-        <div class="card-box" id="tarot-reading">
-          <p style="color:var(--grey);font-size:13px">Нажми на любую карточку выше...</p>
-        </div>
-      `;
-
-      const reading = container.querySelector('#tarot-reading');
-      container.querySelectorAll('.tarot-card').forEach((cardBtn) => {
-        cardBtn.addEventListener('click', () => {
-          const i = Number(cardBtn.dataset.idx);
-          const cardData = p.cards[i];
-          haptic('medium');
-          cardBtn.classList.add('is-flipped');
-          flipped.add(i);
-          reading.innerHTML = `
-            <p style="color:var(--white);font-weight:600;font-size:14px;margin-bottom:6px">
-              ${cardData.category} · ${cardData.name}
-            </p>
-            <p style="color:#c8c8d0">${cardData.prediction}</p>
-          `;
-          if (flipped.size === p.cards.length) {
-            markDayOpened(day.id);
-          }
-        });
-      });
-    },
-
-    'moon-game'(day, container) {
-      const p = day.payload;
-      let running = false;
-
-      function showReward() {
-        markDayOpened(day.id);
-        haptic('success');
-        container.innerHTML = `
-          <div class="coupon-card">
-            <span class="coupon-card__badge">${p.badge}</span>
-            <h2 class="coupon-card__title">${p.couponTitle}</h2>
-            <p class="coupon-card__desc">${p.couponDesc}</p>
-            <div class="coupon-card__code">${p.couponCode}</div>
-          </div>
-        `;
-      }
-
-      if (openedIds.has(day.id)) {
-        showReward();
-        return;
-      }
-
-      function startGame() {
-        running = true;
-        let score = 0;
-        let timeLeft = p.durationSec || 22;
-
-        container.innerHTML = `
-          <div class="minigame-hud">
-            <span id="mg-score">ПОЙМАНО: 0 / ${p.targetScore}</span>
-            <span id="mg-timer">00:${String(timeLeft).padStart(2, '0')}</span>
-          </div>
-          <canvas class="minigame-canvas" id="mg-canvas"></canvas>
-          <p style="text-align:center;font-size:11.5px;margin:8px 0 0;color:var(--grey)">
-            Тапай по падающим точкам, пока Ричард не уронил ёлку
-          </p>
-        `;
-
-        requestAnimationFrame(() => {
-          const canvas = container.querySelector('#mg-canvas');
-          if (!canvas) return;
-          const r = canvas.getBoundingClientRect();
-          const w = (canvas.width = Math.max(270, Math.floor(r.width)));
-          const h = (canvas.height = 215);
-          const ctx = canvas.getContext('2d');
-          const scoreEl = container.querySelector('#mg-score');
-          const timerEl = container.querySelector('#mg-timer');
-
-          const targets = [];
-          function spawnTarget() {
-            targets.push({
-              x: 24 + Math.random() * (w - 48),
-              y: -14,
-              vy: 1.2 + Math.random() * 1.15,
-              burgundy: Math.random() < 0.45
-            });
-          }
-          for (let i = 0; i < 4; i++) spawnTarget();
-
-          const countdown = setInterval(() => {
-            if (!running) {
-              clearInterval(countdown);
-              return;
-            }
-            timeLeft -= 1;
-            if (timerEl) timerEl.textContent = `00:${String(Math.max(0, timeLeft)).padStart(2, '0')}`;
-            if (timeLeft <= 0 && score < p.targetScore) {
-              running = false;
-              clearInterval(countdown);
-              container.innerHTML = `
-                <div class="card-box" style="text-align:center">
-                  <p>Поймано ${score} из ${p.targetScore}. Ричард требует реванш.</p>
-                  <button type="button" class="btn-primary" id="retry-mg">Ещё раз</button>
-                </div>
-              `;
-              container.querySelector('#retry-mg')?.addEventListener('click', startGame);
-            }
-          }, 1000);
-
-          canvas.addEventListener('pointerdown', (e) => {
-            const box = canvas.getBoundingClientRect();
-            const px = ((e.clientX - box.left) / box.width) * w;
-            const py = ((e.clientY - box.top) / box.height) * h;
-
-            for (let i = targets.length - 1; i >= 0; i--) {
-              const t = targets[i];
-              if (Math.hypot(px - t.x, py - t.y) < 32) {
-                targets.splice(i, 1);
-                score += 1;
-                haptic('light');
-                if (scoreEl) scoreEl.textContent = `ПОЙМАНО: ${score} / ${p.targetScore}`;
-                spawnTarget();
-                if (score >= p.targetScore) {
-                  running = false;
-                  clearInterval(countdown);
-                  showReward();
-                  return;
-                }
-                break;
-              }
-            }
-          });
-
-          function loop() {
-            if (!running) return;
-            ctx.clearRect(0, 0, w, h);
-            if (targets.length < 5 && Math.random() < 0.06) spawnTarget();
-
-            for (let i = targets.length - 1; i >= 0; i--) {
-              const t = targets[i];
-              t.y += t.vy;
-              ctx.fillStyle = t.burgundy ? '#8f1829' : '#f2f2f4';
-              ctx.beginPath();
-              ctx.arc(t.x, t.y, 7.5, 0, Math.PI * 2);
-              ctx.fill();
-
-              ctx.strokeStyle = t.burgundy ? 'rgba(143,24,41,0.35)' : 'rgba(242,242,244,0.25)';
-              ctx.lineWidth = 2;
-              ctx.beginPath();
-              ctx.arc(t.x, t.y, 12.5, 0, Math.PI * 2);
-              ctx.stroke();
-
-              if (t.y > h + 18) {
-                targets.splice(i, 1);
-                spawnTarget();
-              }
-            }
-            requestAnimationFrame(loop);
-          }
-          loop();
-        });
-      }
-
-      startGame();
-      return () => {
-        running = false;
-      };
-    },
-
-    'noir-quiz'(day, container) {
-      const p = day.payload;
-      let step = 0;
-
-      function renderStep() {
-        if (step >= p.questions.length) {
-          markDayOpened(day.id);
-          haptic('success');
-          container.innerHTML = `
-            <div class="card-box">
-              <span class="verdict-tag">${p.verdictStamp}</span>
-              <h2 style="font-size:18px;font-weight:600;margin:0 0 6px;color:var(--white)">
-                ${p.verdictTitle}
-              </h2>
-              <p style="margin:0 0 14px;color:#c8c8d0">${p.verdictText}</p>
-              <button type="button" class="btn-primary btn-secondary" id="replay-quiz">Пройти заново</button>
-            </div>
-          `;
-          container.querySelector('#replay-quiz')?.addEventListener('click', () => {
-            step = 0;
-            renderStep();
-          });
-          return;
-        }
-
-        const item = p.questions[step];
-        container.innerHTML = `
-          <div class="card-box">
-            <div class="quiz-step">ВОПРОС ${step + 1} / ${p.questions.length}</div>
-            <h2 class="quiz-question">${item.q}</h2>
-            <div class="quiz-options">
-              ${item.options
-                .map(
-                  (opt, i) =>
-                    `<button type="button" class="quiz-opt" data-idx="${i}">${opt.text}</button>`
-                )
-                .join('')}
-            </div>
-            <div id="quiz-reply" style="margin-top:12px;font-size:13px;color:var(--white)" hidden></div>
-          </div>
-        `;
-
-        container.querySelectorAll('.quiz-opt').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            haptic('light');
-            const chosen = item.options[Number(btn.dataset.idx)];
-            const replyEl = container.querySelector('#quiz-reply');
-            replyEl.hidden = false;
-            replyEl.innerHTML = `
-              <p style="margin:0 0 10px;color:#d4d4d8">${chosen.reply}</p>
-              <button type="button" class="btn-primary" id="next-q-btn">
-                ${step + 1 < p.questions.length ? 'Дальше →' : 'Смотреть итог'}
-              </button>
-            `;
-            container.querySelectorAll('.quiz-opt').forEach((b) => (b.disabled = true));
-            btn.style.borderColor = 'var(--burgundy-bright)';
-            container.querySelector('#next-q-btn')?.addEventListener('click', () => {
-              step += 1;
-              renderStep();
-            });
-          });
-        });
-      }
-
-      renderStep();
-    },
-
-    'midnight-vinyl'(day, container) {
-      markDayOpened(day.id);
-      const p = day.payload;
-
-      container.innerHTML = `
-        <p style="margin:0 0 12px;font-size:13px;color:var(--grey)">${p.intro}</p>
-        <div class="vinyl-player">
-          <div class="vinyl-disc is-spinning" id="vinyl-disc"></div>
-          <div class="track-list">
-            ${p.tracks
-              .map(
-                (t, i) => `
-              <button type="button" class="track-item ${i === 0 ? 'is-active' : ''}" data-idx="${i}">
-                <div class="track-item__title">${String(i + 1).padStart(2, '0')} — ${t.title}</div>
-                <div class="track-item__artist">${t.artist}</div>
-                <div class="track-item__note">${t.note}</div>
-                ${
-                  t.url
-                    ? `<div style="margin-top:6px;font-family:var(--font-mono);font-size:10.5px;color:var(--white)">открыть трек ↗</div>`
-                    : ''
-                }
-              </button>
-            `
-              )
-              .join('')}
-          </div>
-        </div>
-      `;
-
-      container.querySelectorAll('.track-item').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const i = Number(btn.dataset.idx);
-          haptic('light');
-          container.querySelectorAll('.track-item').forEach((b) => b.classList.remove('is-active'));
-          btn.classList.add('is-active');
-          const track = p.tracks[i];
-          if (track.url) {
-            window.open(track.url, '_blank', 'noopener');
-          }
-        });
-      });
-    },
-
     'body-scanner'(day, container) {
       const p = day.payload;
       const steps = p.steps || [];
       let rafId = null;
+      let doneTimer = null;
       let active = true;
       let lastDiagIdx = -1;
 
@@ -2781,6 +2369,10 @@
           cancelAnimationFrame(rafId);
           rafId = null;
         }
+        if (doneTimer) {
+          clearTimeout(doneTimer);
+          doneTimer = null;
+        }
         container.innerHTML = `
           <div class="scan-panel seq-reveal">
             <div class="scan-head">
@@ -2830,7 +2422,8 @@
             rafId = requestAnimationFrame(tick);
           } else {
             rafId = null;
-            setTimeout(() => {
+            doneTimer = setTimeout(() => {
+              doneTimer = null;
               if (active) renderResult();
             }, 380);
           }
@@ -2847,337 +2440,11 @@
           cancelAnimationFrame(rafId);
           rafId = null;
         }
+        if (doneTimer) {
+          clearTimeout(doneTimer);
+          doneTimer = null;
+        }
       };
-    },
-
-    'combo-catcher'(day, container) {
-      const p = day.payload;
-      let running = false;
-      let countdown = null;
-      let rafId = null;
-      const target = p.targetScore || 10;
-      const durationSec = p.durationSec || 22;
-
-      function clearLoop() {
-        running = false;
-        if (countdown) {
-          clearInterval(countdown);
-          countdown = null;
-        }
-        if (rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-      }
-
-      function renderIntro() {
-        clearLoop();
-        container.innerHTML = `
-          <div class="card-box seq-reveal">
-            <p>${p.intro}</p>
-            <div class="combo-legend">
-              <span class="combo-legend__chip">🥤 +1</span>
-              <span class="combo-legend__chip">🥨 +1</span>
-              <span class="combo-legend__chip combo-legend__chip--bad">⏰ -1</span>
-              <span class="combo-legend__chip combo-legend__chip--bad">🧱 -1</span>
-            </div>
-          </div>
-          <div style="margin-top:12px">
-            <button type="button" id="combo-start-btn" class="btn-primary">погнали</button>
-          </div>
-        `;
-        container.querySelector('#combo-start-btn')?.addEventListener('click', () => {
-          haptic('medium');
-          startGame();
-        });
-      }
-
-      function renderWin() {
-        clearLoop();
-        markDayOpened(day.id);
-        haptic('success');
-        container.innerHTML = `
-          <div class="coupon-card seq-reveal">
-            <span class="coupon-card__badge">${p.winBadge}</span>
-            <h2 class="coupon-card__title">${p.winTitle}</h2>
-            <p class="coupon-card__desc" style="margin-bottom:0">${p.winDesc}</p>
-          </div>
-          <div style="margin-top:12px">
-            <button type="button" id="combo-replay-btn" class="btn-primary btn-secondary">сыграть ещё раз</button>
-          </div>
-        `;
-        container.querySelector('#combo-replay-btn')?.addEventListener('click', startGame);
-      }
-
-      function renderLose(score) {
-        clearLoop();
-        haptic('warning');
-        const msg = (p.loseText || 'Собрано {score} из {target}.')
-          .replace('{score}', String(score))
-          .replace('{target}', String(target));
-        container.innerHTML = `
-          <div class="card-box seq-reveal" style="text-align:center">
-            <p style="margin-bottom:14px">${msg}</p>
-            <button type="button" id="combo-retry-btn" class="btn-primary">реванш</button>
-          </div>
-        `;
-        container.querySelector('#combo-retry-btn')?.addEventListener('click', startGame);
-      }
-
-      function startGame() {
-        clearLoop();
-        running = true;
-        let score = 0;
-        let timeLeft = durationSec;
-
-        container.innerHTML = `
-          <div class="minigame-hud">
-            <span id="combo-score">КОМБО: 0 / ${target}</span>
-            <span id="combo-timer">00:${String(timeLeft).padStart(2, '0')}</span>
-          </div>
-          <canvas class="minigame-canvas minigame-canvas--combo" id="combo-canvas"></canvas>
-          <p style="text-align:center;font-size:11.5px;margin:8px 0 0;color:var(--grey)">
-            Тапай по 🥤 и 🥨 · избегай ⏰ и 🧱
-          </p>
-        `;
-
-        requestAnimationFrame(() => {
-          if (!running) return;
-          const canvas = container.querySelector('#combo-canvas');
-          if (!canvas) return;
-          const r = canvas.getBoundingClientRect();
-          const w = (canvas.width = Math.max(270, Math.floor(r.width)));
-          const h = (canvas.height = 256);
-          const ctx = canvas.getContext('2d');
-          const scoreEl = container.querySelector('#combo-score');
-          const timerEl = container.querySelector('#combo-timer');
-
-          const GOOD_ICONS = ['🥤', '🥨'];
-          const BAD_ICONS = ['⏰', '🧱'];
-          const tokens = [];
-          const pops = [];
-
-          function spawnToken() {
-            const isBad = Math.random() < 0.34;
-            const pool = isBad ? BAD_ICONS : GOOD_ICONS;
-            tokens.push({
-              x: 28 + Math.random() * (w - 56),
-              y: -26 - Math.random() * 40,
-              vy: 1.45 + Math.random() * 1.15,
-              r: 22,
-              isBad,
-              icon: pool[Math.floor(Math.random() * pool.length)]
-            });
-          }
-
-          for (let i = 0; i < 4; i++) {
-            spawnToken();
-            tokens[i].y -= i * 52;
-          }
-
-          countdown = setInterval(() => {
-            if (!running) {
-              clearInterval(countdown);
-              countdown = null;
-              return;
-            }
-            timeLeft -= 1;
-            if (timerEl) timerEl.textContent = `00:${String(Math.max(0, timeLeft)).padStart(2, '0')}`;
-            if (timeLeft <= 0 && score < target) {
-              renderLose(score);
-            }
-          }, 1000);
-
-          canvas.addEventListener('pointerdown', (e) => {
-            if (!running) return;
-            const box = canvas.getBoundingClientRect();
-            const px = ((e.clientX - box.left) / box.width) * w;
-            const py = ((e.clientY - box.top) / box.height) * h;
-
-            for (let i = tokens.length - 1; i >= 0; i--) {
-              const t = tokens[i];
-              if (Math.hypot(px - t.x, py - t.y) <= 36) {
-                tokens.splice(i, 1);
-                if (t.isBad) {
-                  score = Math.max(0, score - 1);
-                  haptic('error');
-                  pops.push({ x: t.x, y: t.y, text: '-1', color: '#f4a4b2', life: 1, r: 10 });
-                } else {
-                  score += 1;
-                  haptic('light');
-                  pops.push({ x: t.x, y: t.y, text: '+1', color: '#f2f2f4', life: 1, r: 10 });
-                }
-                if (scoreEl) scoreEl.textContent = `КОМБО: ${score} / ${target}`;
-                spawnToken();
-                if (score >= target) {
-                  renderWin();
-                  return;
-                }
-                break;
-              }
-            }
-          });
-
-          function loop() {
-            if (!running) return;
-            ctx.clearRect(0, 0, w, h);
-
-            if (tokens.length < 5 && Math.random() < 0.055) spawnToken();
-
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            for (let i = tokens.length - 1; i >= 0; i--) {
-              const t = tokens[i];
-              t.y += t.vy;
-
-              ctx.fillStyle = t.isBad ? 'rgba(110, 18, 31, 0.42)' : 'rgba(255, 255, 255, 0.08)';
-              ctx.strokeStyle = t.isBad ? '#8f1829' : '#3a3a42';
-              ctx.lineWidth = 1.5;
-              ctx.beginPath();
-              ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.stroke();
-
-              ctx.font = '21px serif';
-              ctx.fillText(t.icon, t.x, t.y + 1);
-
-              if (t.y > h + 28) {
-                tokens.splice(i, 1);
-                spawnToken();
-              }
-            }
-
-            for (let i = pops.length - 1; i >= 0; i--) {
-              const pop = pops[i];
-              pop.y -= 1.25;
-              pop.r += 1.6;
-              pop.life -= 0.045;
-              if (pop.life <= 0) {
-                pops.splice(i, 1);
-                continue;
-              }
-              ctx.globalAlpha = pop.life;
-              ctx.strokeStyle = pop.color;
-              ctx.lineWidth = 2;
-              ctx.beginPath();
-              ctx.arc(pop.x, pop.y, pop.r, 0, Math.PI * 2);
-              ctx.stroke();
-              ctx.fillStyle = pop.color;
-              ctx.font = '600 13px "JetBrains Mono", monospace';
-              ctx.fillText(pop.text, pop.x, pop.y - 16);
-              ctx.globalAlpha = 1;
-            }
-
-            rafId = requestAnimationFrame(loop);
-          }
-
-          loop();
-        });
-      }
-
-      renderIntro();
-      return clearLoop;
-    },
-
-    'runaway-button'(day, container) {
-      const p = day.payload;
-      const dodges = p.dodges || [];
-      let dodgeIdx = 0;
-
-      function renderArena() {
-        dodgeIdx = 0;
-        container.innerHTML = `
-          <div class="card-box seq-reveal">
-            <p>${p.intro}</p>
-          </div>
-          <div class="runaway-arena" id="runaway-arena">
-            <button type="button" id="runaway-btn" class="runaway-btn">${p.initialBtn}</button>
-          </div>
-          <div id="runaway-quip" class="runaway-quip" role="status" aria-live="polite"></div>
-        `;
-
-        const arena = container.querySelector('#runaway-arena');
-        const btn = container.querySelector('#runaway-btn');
-        const quipEl = container.querySelector('#runaway-quip');
-        let curX = 0;
-        let curY = 0;
-
-        function placeCentered() {
-          if (!arena || !btn) return;
-          const ar = arena.getBoundingClientRect();
-          const br = btn.getBoundingClientRect();
-          curX = Math.max(12, Math.round((ar.width - br.width) / 2));
-          curY = Math.max(12, Math.round((ar.height - br.height) / 2));
-          btn.style.transform = `translate3d(${curX}px, ${curY}px, 0)`;
-        }
-
-        function placeRandomAway() {
-          if (!arena || !btn) return;
-          const ar = arena.getBoundingClientRect();
-          const br = btn.getBoundingClientRect();
-          const pad = 12;
-          const maxX = Math.max(pad, ar.width - br.width - pad);
-          const maxY = Math.max(pad, ar.height - br.height - pad);
-
-          let nx = curX;
-          let ny = curY;
-          for (let i = 0; i < 16; i++) {
-            const cx = pad + Math.random() * (maxX - pad);
-            const cy = pad + Math.random() * (maxY - pad);
-            if (Math.hypot(cx - curX, cy - curY) >= 70) {
-              nx = cx;
-              ny = cy;
-              break;
-            }
-            nx = cx;
-            ny = cy;
-          }
-          curX = Math.round(nx);
-          curY = Math.round(ny);
-          btn.style.transform = `translate3d(${curX}px, ${curY}px, 0)`;
-        }
-
-        requestAnimationFrame(placeCentered);
-
-        btn?.addEventListener('click', () => {
-          if (dodgeIdx < dodges.length) {
-            const step = dodges[dodgeIdx];
-            dodgeIdx += 1;
-            haptic('light');
-            btn.textContent = step.btn;
-            if (quipEl) quipEl.textContent = step.quip;
-            if (dodgeIdx === dodges.length) {
-              requestAnimationFrame(placeCentered);
-            } else {
-              requestAnimationFrame(placeRandomAway);
-            }
-            return;
-          }
-          renderSickNote();
-        });
-      }
-
-      function renderSickNote() {
-        markDayOpened(day.id);
-        haptic('success');
-        container.innerHTML = `
-          <div class="coupon-card seq-reveal">
-            <span class="coupon-card__badge">${p.noteBadge}</span>
-            <h2 class="coupon-card__title">${p.noteTitle}</h2>
-            <p class="coupon-card__desc">${p.noteBody}</p>
-            <div class="coupon-card__code">${p.noteSign}</div>
-          </div>
-          <div style="margin-top:12px">
-            <button type="button" id="runaway-replay-btn" class="btn-primary btn-secondary">погонять кнопку ещё раз</button>
-          </div>
-        `;
-        container.querySelector('#runaway-replay-btn')?.addEventListener('click', () => {
-          haptic('light');
-          renderArena();
-        });
-      }
-
-      renderArena();
     },
 
     'january-wheel'(day, container) {
@@ -3391,6 +2658,7 @@
       let brushSize = 14;
       let isEraser = false;
       let drawing = false;
+      let activePointerId = null;
       let lastPt = null;
       let midPt = null;
       let statusTimer = null;
@@ -3592,9 +2860,10 @@
       });
 
       canvas?.addEventListener('pointerdown', (e) => {
-        if (!ctx) return;
+        if (!ctx || drawing) return;
         e.preventDefault();
         pushUndo();
+        activePointerId = e.pointerId;
         canvas.setPointerCapture?.(e.pointerId);
         const pt = getCanvasPoint(e);
         drawing = true;
@@ -3610,7 +2879,7 @@
       });
 
       canvas?.addEventListener('pointermove', (e) => {
-        if (!drawing || !ctx) return;
+        if (!drawing || !ctx || e.pointerId !== activePointerId) return;
         e.preventDefault();
         const pt = getCanvasPoint(e);
         const nextMid = {
@@ -3631,9 +2900,11 @@
         midPt = nextMid;
       });
 
-      function endStroke() {
+      function endStroke(e) {
         if (!drawing) return;
+        if (e && e.pointerId !== activePointerId) return;
         drawing = false;
+        activePointerId = null;
         lastPt = null;
         midPt = null;
         markDayOpened(day.id);
@@ -3710,243 +2981,8 @@
       return () => {
         clearTimeout(statusTimer);
         drawing = false;
+        activePointerId = null;
       };
-    },
-
-    'brick-shift'(day, container) {
-      const p = day.payload;
-      const target = p.target || 15;
-      const quips = p.quips || [];
-      let count = 0;
-
-      function getQuip(n) {
-        let txt = '';
-        for (const q of quips) {
-          if (n >= q.at) txt = q.text;
-        }
-        return txt;
-      }
-
-      function renderShift() {
-        count = 0;
-        const slots = Array.from({ length: target }, (_, i) => `<div class="brick-slot" data-slot="${i}"></div>`).join('');
-        container.innerHTML = `
-          <div class="card-box seq-reveal">
-            <p>${p.intro}</p>
-          </div>
-          <div class="brick-arena">
-            <div class="brick-hud">
-              <span>СМЕНА: ТОНОС</span>
-              <span id="brick-counter">0 / ${target} кирпичей</span>
-            </div>
-            <progress id="brick-progress" class="noir-progress" max="${target}" value="0" aria-label="Перенесённые кирпичи"></progress>
-            <div class="brick-wall" id="brick-wall">${slots}</div>
-            <div id="brick-quip" class="brick-quip" role="status" aria-live="polite">${getQuip(0)}</div>
-          </div>
-          <div style="margin-top:12px" id="brick-btn-wrap">
-            <button type="button" id="brick-tap-btn" class="btn-primary">${p.tapBtn || 'поднять кирпич 🧱'}</button>
-          </div>
-          <div id="brick-award-wrap" style="margin-top:12px" hidden></div>
-        `;
-
-        const counterEl = container.querySelector('#brick-counter');
-        const progressEl = container.querySelector('#brick-progress');
-        const quipEl = container.querySelector('#brick-quip');
-        const btnWrap = container.querySelector('#brick-btn-wrap');
-        const tapBtn = container.querySelector('#brick-tap-btn');
-        const awardWrap = container.querySelector('#brick-award-wrap');
-
-        tapBtn?.addEventListener('click', () => {
-          if (count >= target) return;
-          const slot = container.querySelector(`.brick-slot[data-slot="${count}"]`);
-          count += 1;
-          slot?.classList.add('is-laid');
-          if (counterEl) counterEl.textContent = `${count} / ${target} кирпичей`;
-          if (progressEl) progressEl.value = count;
-          if (quipEl) quipEl.textContent = getQuip(count);
-
-          const isMilestone = quips.some((q) => q.at === count && q.at > 0 && q.at < target);
-          haptic(isMilestone ? 'medium' : 'light');
-
-          if (count >= target) {
-            markDayOpened(day.id);
-            haptic('success');
-            if (btnWrap) btnWrap.hidden = true;
-            if (awardWrap) {
-              awardWrap.hidden = false;
-              awardWrap.innerHTML = `
-                <div class="coupon-card seq-reveal">
-                  <span class="coupon-card__badge">${p.awardBadge}</span>
-                  <h2 class="coupon-card__title">${p.awardTitle}</h2>
-                  <p class="coupon-card__desc">${p.awardDesc}</p>
-                  <div class="coupon-card__code">${p.awardCode}</div>
-                </div>
-                <div style="margin-top:12px">
-                  <button type="button" id="brick-replay-btn" class="btn-primary btn-secondary">перетаскать ещё смену</button>
-                </div>
-              `;
-              awardWrap.querySelector('#brick-replay-btn')?.addEventListener('click', () => {
-                haptic('light');
-                renderShift();
-              });
-              awardWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            }
-          }
-        });
-      }
-
-      renderShift();
-    },
-
-    'train-exam'(day, container) {
-      const p = day.payload;
-      const questions = p.questions || [];
-      let step = 0;
-
-      function renderLicense() {
-        markDayOpened(day.id);
-        haptic('success');
-        const lic = p.license;
-        container.innerHTML = `
-          <div class="license-card seq-reveal">
-            <div class="license-card__head">
-              <span>${lic.header}</span>
-              <span class="license-card__num">${lic.number}</span>
-            </div>
-            <div class="license-card__grid">
-              <div>
-                <div class="license-field__lbl">Владелец</div>
-                <div class="license-field__val">${lic.owner}</div>
-              </div>
-              <div>
-                <div class="license-field__lbl">Категория</div>
-                <div class="license-field__val">${lic.category}</div>
-              </div>
-              <div>
-                <div class="license-field__lbl">Напарник</div>
-                <div class="license-field__val">${lic.copilot}</div>
-              </div>
-              <div>
-                <div class="license-field__lbl">Допуск</div>
-                <div class="license-field__val">2027</div>
-              </div>
-            </div>
-            <div class="license-stamp">${lic.stamp}</div>
-            <p style="margin:0;font-size:13px;color:#d4d4d8;line-height:1.5">${lic.note}</p>
-          </div>
-          <div style="margin-top:12px">
-            <button type="button" id="exam-replay-btn" class="btn-primary btn-secondary">пересдать экзамен</button>
-          </div>
-        `;
-        container.querySelector('#exam-replay-btn')?.addEventListener('click', () => {
-          haptic('light');
-          step = 0;
-          renderStep();
-        });
-      }
-
-      function renderStep() {
-        if (step >= questions.length) {
-          renderLicense();
-          return;
-        }
-        const item = questions[step];
-        container.innerHTML = `
-          <div class="card-box seq-reveal">
-            <div class="quiz-step">ВОПРОС ${step + 1} / ${questions.length}</div>
-            <h2 class="quiz-question">${item.q}</h2>
-            <div class="quiz-options">
-              ${item.options
-                .map(
-                  (opt, i) => `<button type="button" class="quiz-opt" data-idx="${i}">${opt.text}</button>`
-                )
-                .join('')}
-            </div>
-            <div id="exam-reply" style="margin-top:12px;font-size:13px;color:var(--white)" hidden></div>
-          </div>
-        `;
-
-        container.querySelectorAll('.quiz-opt').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            haptic('light');
-            const chosen = item.options[Number(btn.dataset.idx)];
-            const replyEl = container.querySelector('#exam-reply');
-            container.querySelectorAll('.quiz-opt').forEach((b) => {
-              b.disabled = true;
-              b.style.opacity = b === btn ? '1' : '0.48';
-            });
-            btn.style.borderColor = 'var(--burgundy-bright)';
-            if (replyEl) {
-              replyEl.hidden = false;
-              replyEl.innerHTML = `
-                <p style="margin:0 0 10px;color:#d4d4d8">${chosen.reply}</p>
-                <button type="button" class="btn-primary" id="exam-next-btn">
-                  ${step + 1 < questions.length ? 'Дальше →' : 'Получить права'}
-                </button>
-              `;
-              replyEl.querySelector('#exam-next-btn')?.addEventListener('click', () => {
-                step += 1;
-                renderStep();
-              });
-            }
-          });
-        });
-      }
-
-      renderStep();
-    },
-
-    'legend-cards'(day, container) {
-      const p = day.payload;
-      const cards = p.cards || [];
-      const openedSet = new Set();
-
-      container.innerHTML = `
-        <div class="card-box seq-reveal">
-          <p>${p.intro}</p>
-        </div>
-        <div class="legend-list">
-          ${cards
-            .map(
-              (c, i) => `
-              <button type="button" class="legend-card" data-idx="${i}" aria-expanded="false">
-                <div class="legend-card__head">
-                  <span class="legend-card__title"><span class="legend-card__num">#${c.num}</span>${c.title}</span>
-                  <span class="legend-card__hint" data-hint="${i}">нажми</span>
-                </div>
-                <div class="legend-card__body" data-body="${i}" hidden>${c.body}</div>
-              </button>
-            `
-            )
-            .join('')}
-        </div>
-        <div id="legend-teaser" class="after-video-msg" hidden>${p.teaser}</div>
-      `;
-
-      const teaserEl = container.querySelector('#legend-teaser');
-      container.querySelectorAll('.legend-card').forEach((cardBtn) => {
-        cardBtn.addEventListener('click', () => {
-          const i = Number(cardBtn.dataset.idx);
-          const bodyEl = cardBtn.querySelector(`[data-body="${i}"]`);
-          const hintEl = cardBtn.querySelector(`[data-hint="${i}"]`);
-          const wasOpen = openedSet.has(i);
-          openedSet.add(i);
-          cardBtn.classList.add('is-open');
-          cardBtn.setAttribute('aria-expanded', 'true');
-          if (bodyEl) bodyEl.hidden = false;
-          if (hintEl) hintEl.textContent = 'открыто';
-          if (!wasOpen) haptic('light');
-
-          if (openedSet.size === cards.length) {
-            markDayOpened(day.id);
-            if (teaserEl && teaserEl.hidden) {
-              haptic('success');
-              teaserEl.hidden = false;
-              teaserEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            }
-          }
-        });
-      });
     },
 
     'grand-finale'(day, container) {
@@ -4361,50 +3397,6 @@
     }
   };
 
-  function renderCinemaBlock(container, payload) {
-    const frame = document.createElement('div');
-    frame.className = 'cinema-frame';
-    frame.innerHTML = `
-      <div class="cinema-strip">
-        <span>${payload.reelLabel || 'VIDEO.MP4'}</span>
-        <span class="cinema-strip__rec">● REC</span>
-      </div>
-      <div id="video-slot"></div>
-    `;
-    container.appendChild(frame);
-
-    const slot = frame.querySelector('#video-slot');
-    const showPlaceholder = () => {
-      slot.innerHTML = `
-        <div class="cinema-placeholder">
-          <div style="font-size:14px;font-weight:600;color:var(--white);margin-bottom:4px">
-            Место под видео
-          </div>
-          <div style="font-size:12px;color:var(--grey)">
-            ${payload.placeholderHint || 'Добавь MP4-файл в папку media/'}
-          </div>
-        </div>
-      `;
-    };
-
-    if (!payload.videoSrc) {
-      showPlaceholder();
-      return;
-    }
-
-    const video = document.createElement('video');
-    video.className = 'cinema-video';
-    video.controls = true;
-    video.playsInline = true;
-    video.preload = 'metadata';
-    video.src = encodeURI(payload.videoSrc);
-    video.addEventListener('play', () => DailyMusic.setVideoPlaying(true));
-    video.addEventListener('pause', () => DailyMusic.setVideoPlaying(false));
-    video.addEventListener('ended', () => DailyMusic.setVideoPlaying(false));
-    video.addEventListener('error', showPlaceholder, { once: true });
-    slot.appendChild(video);
-  }
-
   // Кнопки управления
   document.getElementById('sound-toggle')?.addEventListener('click', () => {
     DailyMusic.toggle();
@@ -4587,12 +3579,38 @@
   }
   window.addEventListener('resize', syncPuzzleSlices);
 
+  let lastDateISO = getLocalISODate();
+  function checkMidnightRollover() {
+    const nowISO = getLocalISODate();
+    if (nowISO !== lastDateISO) {
+      lastDateISO = nowISO;
+      renderGrid();
+      if (!bypassDateLocks) {
+        applyWeatherStage(computeAutoWeatherStage());
+      }
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      document.querySelectorAll('#dialog-body video').forEach((v) => {
+        if (!v.paused) v.pause();
+      });
+      DailyMusic.suspend();
+    } else {
+      checkMidnightRollover();
+      DailyMusic.resume();
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    DailyMusic.suspend();
+  });
+
   hydrateHero();
   renderGrid();
   applyWeatherStage(weatherStage, { resetAccum: true });
   updateProgressUI();
-  updateCountdown();
-  setInterval(updateCountdown, 1000);
+  setInterval(checkMidnightRollover, 15000);
   initSnowCanvas();
   DailyMusic.init(weatherStage);
 })();
