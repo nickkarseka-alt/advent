@@ -379,8 +379,10 @@ window.ADVENT_CONFIG = {
         ticketTitle: "Главный новогодний подгон",
         ticketDesc: "Кидай мне скрин собранной Ричард — обменяем на подгон / вкусняхи / поход куда захочешь.",
         ticketCode: "КОД: MAKMAFYA-2027",
+        proofBtnLabel: "Сделать скрин и отправить пруф",
         tgUrl: "https://t.me/KERRRIGAN",
-        tgBtnLabel: "Забрать приз в Telegram ↗"
+        tgBtnLabel: "Открыть чат @KERRRIGAN ↗",
+        tgShareText: "Пруф! Я прошла все 10 дней и собрала Ричард 🏆 Код: MAKMAFYA-2027"
       }
     }
   ]

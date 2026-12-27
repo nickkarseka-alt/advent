@@ -3953,6 +3953,278 @@
       markDayOpened(day.id);
       haptic('success');
       const p = day.payload;
+      let alive = true;
+      let proofDataUrl = '';
+      let proofBlob = null;
+      let proofFile = null;
+      let proofBuildPromise = null;
+      let statusTimer = null;
+      let lastMessage = '';
+
+      const tgDirectUrl = p.tgUrl
+        ? p.tgShareText
+          ? `${p.tgUrl}?text=${encodeURIComponent(p.tgShareText)}`
+          : p.tgUrl
+        : '';
+
+      function traceRoundedRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      function buildMergedProofCanvas(photoImg, dayPayload) {
+        const W = 720;
+        const H = 1080;
+        const cvs = document.createElement('canvas');
+        cvs.width = W;
+        cvs.height = H;
+        const ctx = cvs.getContext('2d');
+
+        // Фон + мягкое бордовое свечение сверху
+        ctx.fillStyle = '#070708';
+        ctx.fillRect(0, 0, W, H);
+        const glow = ctx.createRadialGradient(W / 2, 110, 20, W / 2, 140, 440);
+        glow.addColorStop(0, 'rgba(110, 18, 31, 0.34)');
+        glow.addColorStop(1, 'rgba(7, 7, 8, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, W, H);
+
+        // Верхняя строка шапки
+        ctx.font = '500 20px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#a1a1aa';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(CONFIG.hero.edition || '29.12 — 07.01', 60, 56);
+
+        const badgeText = `${TOTAL_DAYS} / ${TOTAL_DAYS}`;
+        const badgeW = 108;
+        const badgeH = 38;
+        const badgeX = W - 60 - badgeW;
+        const badgeY = 37;
+        traceRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 8);
+        ctx.fillStyle = '#6e121f';
+        ctx.fill();
+        ctx.strokeStyle = '#8f1829';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#f2f2f4';
+        ctx.font = '600 18px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(badgeText, badgeX + badgeW / 2, badgeY + badgeH / 2 + 1);
+
+        // Плашка заголовка
+        const pillX = 60;
+        const pillY = 86;
+        const pillW = W - 120;
+        const pillH = 62;
+        traceRoundedRect(ctx, pillX, pillY, pillW, pillH, 12);
+        const pillGrad = ctx.createLinearGradient(pillX, pillY, pillX + pillW, pillY + pillH);
+        pillGrad.addColorStop(0, 'rgba(110, 18, 31, 0.28)');
+        pillGrad.addColorStop(1, 'rgba(17, 17, 19, 0.94)');
+        ctx.fillStyle = pillGrad;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(143, 24, 41, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#f2f2f4';
+        ctx.font = '700 28px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(CONFIG.hero.title || 'Макмафин епте погружаемся', W / 2, pillY + pillH / 2 + 1, pillW - 36);
+
+        ctx.fillStyle = '#a1a1aa';
+        ctx.font = '400 18px Inter, sans-serif';
+        ctx.fillText(CONFIG.hero.subtitle || '', W / 2, 176, W - 120);
+
+        // Склеенное главное фото в скруглённой рамке (object-fit: cover)
+        const fx = 60;
+        const fy = 205;
+        const fw = 600;
+        const fh = 760;
+        const fr = 18;
+
+        ctx.save();
+        traceRoundedRect(ctx, fx, fy, fw, fh, fr);
+        ctx.clip();
+        ctx.fillStyle = '#111113';
+        ctx.fillRect(fx, fy, fw, fh);
+
+        if (photoImg && photoImg.naturalWidth && photoImg.naturalHeight) {
+          const imgRatio = photoImg.naturalWidth / photoImg.naturalHeight;
+          const boxRatio = fw / fh;
+          let dw = fw;
+          let dh = fh;
+          let dx = fx;
+          let dy = fy;
+          if (imgRatio > boxRatio) {
+            dh = fh;
+            dw = fh * imgRatio;
+            dx = fx - (dw - fw) / 2;
+          } else {
+            dw = fw;
+            dh = fw / imgRatio;
+            dy = fy - (dh - fh) / 2;
+          }
+          ctx.drawImage(photoImg, dx, dy, dw, dh);
+        }
+        ctx.restore();
+
+        traceRoundedRect(ctx, fx, fy, fw, fh, fr);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Праздничные салюты и снежинки поверх экрана и углов фото
+        const bursts = [
+          { x: 112, y: 268, c: '#f2f2f4', r: 42 },
+          { x: 604, y: 286, c: '#d4263e', r: 48 },
+          { x: 138, y: 892, c: '#f4a4b2', r: 44 },
+          { x: 586, y: 874, c: '#f2f2f4', r: 50 },
+          { x: 540, y: 238, c: '#f4a4b2', r: 30 }
+        ];
+        bursts.forEach((b) => {
+          const rays = 16;
+          for (let i = 0; i < rays; i++) {
+            const ang = (Math.PI * 2 * i) / rays;
+            const len = b.r * (0.65 + (i % 2) * 0.35);
+            const sx = b.x + Math.cos(ang) * 8;
+            const sy = b.y + Math.sin(ang) * 8;
+            const ex = b.x + Math.cos(ang) * len;
+            const ey = b.y + Math.sin(ang) * len;
+            ctx.strokeStyle = b.c;
+            ctx.globalAlpha = 0.72;
+            ctx.lineWidth = 2.4;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+            ctx.fillStyle = b.c;
+            ctx.globalAlpha = 0.9;
+            ctx.beginPath();
+            ctx.arc(ex, ey, 2.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+        ctx.globalAlpha = 1;
+
+        const rnd = createRng(20270107);
+        for (let i = 0; i < 65; i++) {
+          const sx = rnd() * W;
+          const sy = rnd() * H;
+          const sr = 1.2 + rnd() * 2.4;
+          ctx.fillStyle = `rgba(242, 243, 248, ${(0.22 + rnd() * 0.45).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Нижняя строка пруфа
+        const barX = 60;
+        const barY = 992;
+        const barW = W - 120;
+        const barH = 58;
+        traceRoundedRect(ctx, barX, barY, barW, barH, 10);
+        ctx.fillStyle = '#111113';
+        ctx.fill();
+        ctx.strokeStyle = '#8f1829';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.font = '600 18px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#f2f2f4';
+        ctx.textAlign = 'left';
+        ctx.fillText(`ПРУФ · ${TOTAL_DAYS} / ${TOTAL_DAYS} ПРОЙДЕНО`, barX + 20, barY + barH / 2 + 1);
+
+        ctx.fillStyle = '#f4a4b2';
+        ctx.textAlign = 'right';
+        ctx.fillText(dayPayload.ticketCode || 'КОД: MAKMAFYA-2027', barX + barW - 20, barY + barH / 2 + 1);
+
+        return cvs;
+      }
+
+      function loadPhotoForProof() {
+        return new Promise((resolve) => {
+          if (preloadImg.complete && preloadImg.naturalWidth > 0) {
+            resolve(preloadImg);
+            return;
+          }
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = CONFIG.puzzlePhoto || 'media/richard-main.jpg';
+        });
+      }
+
+      function ensureProofReady() {
+        if (proofDataUrl && proofBlob && proofFile) {
+          return Promise.resolve(true);
+        }
+        if (proofBuildPromise) return proofBuildPromise;
+        proofBuildPromise = (async () => {
+          const photoImg = await loadPhotoForProof();
+          const cvs = buildMergedProofCanvas(photoImg, p);
+          proofDataUrl = cvs.toDataURL('image/png');
+          const blob = await new Promise((resolve) => cvs.toBlob(resolve, 'image/png'));
+          if (blob) {
+            proofBlob = blob;
+            proofFile = new File([blob], 'makmafya-proof-2027.png', { type: 'image/png' });
+          }
+          return true;
+        })();
+        return proofBuildPromise;
+      }
+
+      function showProofStatus(rawMsg) {
+        if (!statusEl) return;
+        clearTimeout(statusTimer);
+        let msg = rawMsg;
+        if (msg === lastMessage) msg += '\u00A0';
+        lastMessage = msg;
+        statusEl.textContent = msg;
+        statusTimer = setTimeout(() => {
+          if (alive && statusEl) statusEl.textContent = msg.trim();
+        }, 120);
+      }
+
+      function triggerDownload() {
+        if (!proofBlob) return;
+        const url = URL.createObjectURL(proofBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'makmafya-proof-2027.png';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+
+      async function copyProofToClipboard() {
+        if (!proofBlob) return false;
+        if (!navigator.clipboard?.write || typeof window.ClipboardItem !== 'function') {
+          return false;
+        }
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': Promise.resolve(proofBlob) })]);
+          return true;
+        } catch (_) {
+          try {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': proofBlob })]);
+            return true;
+          } catch (_) {
+            return false;
+          }
+        }
+      }
 
       container.innerHTML = `
         <div class="card-box seq-reveal" style="margin-bottom:12px">
@@ -3964,20 +4236,116 @@
           <p class="coupon-card__desc">${p.ticketDesc}</p>
           ${p.ticketCode ? `<div class="coupon-card__code">${p.ticketCode}</div>` : ''}
         </div>
-        ${
-          p.tgUrl
-            ? `<a id="finale-tg-link" href="${p.tgUrl}" target="_blank" rel="noopener" class="btn-primary tg-link-btn">${p.tgBtnLabel || 'Открыть Telegram ↗'}</a>`
-            : ''
-        }
+        <div style="margin-top:12px">
+          <button type="button" id="finale-proof-btn" class="btn-primary">${p.proofBtnLabel || 'Сделать скрин и отправить пруф'}</button>
+        </div>
+        <div id="finale-proof-box" class="proof-box" hidden>
+          <div class="proof-box__head">
+            <span class="paint-preview__badge">СКРИН-ПРУФ ГОТОВ</span>
+          </div>
+          <div class="proof-shot-wrap">
+            <img id="finale-proof-img" class="proof-shot-img" alt="Скрин собранного фото с салютами">
+            <div id="finale-proof-shutter" class="proof-shutter" aria-hidden="true"></div>
+          </div>
+          <div id="finale-proof-status" class="proof-status" role="status" aria-live="polite"></div>
+          <div class="proof-actions">
+            ${
+              tgDirectUrl
+                ? `<a id="finale-tg-link" href="${tgDirectUrl}" target="_blank" rel="noopener" class="btn-primary tg-link-btn">${p.tgBtnLabel || 'Открыть чат @KERRRIGAN ↗'}</a>`
+                : ''
+            }
+            <button type="button" id="finale-copy-again-btn" class="btn-primary btn-secondary">Скопировать / скачать скрин</button>
+          </div>
+          <p class="proof-hint">Если файл не прикрепился сам — зажми скрин выше пальцем (или ПКМ на компе) → «Скопировать / Сохранить» и отправь в чат.</p>
+        </div>
         <div style="margin-top:10px">
           <button type="button" id="finale-close-btn" class="btn-primary btn-secondary">Вернуться к доске</button>
         </div>
       `;
 
-      container.querySelector('#finale-tg-link')?.addEventListener('click', (e) => {
-        if (window.Telegram?.WebApp?.openTelegramLink) {
+      const proofBtn = container.querySelector('#finale-proof-btn');
+      const proofBox = container.querySelector('#finale-proof-box');
+      const proofImgEl = container.querySelector('#finale-proof-img');
+      const shutterEl = container.querySelector('#finale-proof-shutter');
+      const statusEl = container.querySelector('#finale-proof-status');
+      const copyAgainBtn = container.querySelector('#finale-copy-again-btn');
+      const tgLinkEl = container.querySelector('#finale-tg-link');
+
+      // Заранее готовим PNG, чтобы при нажатии сохранить user gesture для Share/Clipboard
+      ensureProofReady().catch(() => {});
+
+      function revealMergedBoardBehind() {
+        if (openedIds.size >= CONFIG.days.length && !isMergedView) {
+          isMergedView = true;
+          document.getElementById('calendar-grid')?.classList.add('is-merged');
+          updateProgressUI();
+          syncPuzzleSlices();
+          spawnMergedFirework?.();
+          setTimeout(() => isMergedView && spawnMergedFirework?.(), 220);
+        }
+      }
+
+      proofBtn?.addEventListener('click', async () => {
+        revealMergedBoardBehind();
+        await ensureProofReady();
+        if (!alive) return;
+
+        if (proofImgEl && proofDataUrl) proofImgEl.src = proofDataUrl;
+        if (proofBox) {
+          proofBox.hidden = false;
+          proofBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        if (shutterEl) {
+          shutterEl.classList.remove('is-flashing');
+          void shutterEl.offsetWidth;
+          shutterEl.classList.add('is-flashing');
+        }
+        haptic('success');
+
+        if (navigator.share && proofFile && navigator.canShare?.({ files: [proofFile] })) {
+          try {
+            await navigator.share({
+              files: [proofFile],
+              title: 'Пруф · Адвент Макмафи',
+              text: p.tgShareText || ''
+            });
+            showProofStatus('Отлично! Если выбрала Telegram — пруф уже улетел.');
+            return;
+          } catch (err) {
+            if (err?.name === 'AbortError') {
+              showProofStatus('Скрин готов! Жми «Открыть чат @KERRRIGAN» или «Скопировать / скачать».');
+              return;
+            }
+          }
+        }
+
+        const copied = await copyProofToClipboard();
+        if (copied) {
+          showProofStatus('Скрин готов и скопирован! Жми «Открыть чат @KERRRIGAN» и вставь (Ctrl+V)');
+        } else {
+          triggerDownload();
+          showProofStatus('Скрин сохранён! Отправь его @KERRRIGAN в Telegram (или зажми картинку выше)');
+        }
+      });
+
+      copyAgainBtn?.addEventListener('click', async () => {
+        await ensureProofReady();
+        if (!alive) return;
+        const copied = await copyProofToClipboard();
+        if (copied) {
+          haptic('success');
+          showProofStatus('Скрин скопирован! Вставь его в чат @KERRRIGAN');
+        } else {
+          triggerDownload();
+          haptic('success');
+          showProofStatus('Скрин скачан! Можно отправить файл в Telegram');
+        }
+      });
+
+      tgLinkEl?.addEventListener('click', (e) => {
+        if (tgDirectUrl && window.Telegram?.WebApp?.openTelegramLink) {
           e.preventDefault();
-          window.Telegram.WebApp.openTelegramLink(p.tgUrl);
+          window.Telegram.WebApp.openTelegramLink(tgDirectUrl);
         }
       });
 
@@ -3985,6 +4353,11 @@
         haptic('light');
         closeTopLayer(dialog);
       });
+
+      return () => {
+        alive = false;
+        clearTimeout(statusTimer);
+      };
     }
   };
 

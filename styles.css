@@ -2202,3 +2202,95 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
     animation: cheap-fade-calm 0.2s ease both;
   }
 }
+
+/* День 10: Скрин-пруф собранного фото и отправка в Telegram */
+.proof-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--burgundy-bright);
+  animation: pop-after-video 0.26s ease both;
+}
+
+.proof-box__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.proof-shot-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 240px;
+  margin: 0 auto;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7);
+}
+
+.proof-shot-img {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  margin: 0 auto;
+  border-radius: 8px;
+}
+
+.proof-shutter {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.proof-shutter.is-flashing {
+  animation: proof-shutter-flash 0.45s ease-out both;
+}
+
+@keyframes proof-shutter-flash {
+  0% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+
+.proof-status {
+  margin-top: 8px;
+  min-height: 18px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #f4a4b2;
+  line-height: 1.4;
+}
+
+.proof-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.proof-actions .tg-link-btn {
+  margin-top: 0;
+}
+
+.proof-hint {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--grey);
+  text-align: center;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proof-box {
+    animation: cheap-fade-calm 0.2s ease both;
+  }
+  .proof-shutter.is-flashing {
+    animation: none;
+  }
+}
