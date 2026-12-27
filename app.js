@@ -228,7 +228,7 @@
   }
 
   // ==========================================================================
-  // Аудио-директор (3 части фона + плавные кроссфейды + пауза под видео)
+  // Аудио-директор (5 частей фона + плавные кроссфейды + пауза под видео)
   // ==========================================================================
   const DailyMusic = (() => {
     let savedVol = 0.25;
@@ -399,22 +399,35 @@
     }
 
     function resolveMenuTrackForStage(stage) {
-      const tracks = CONFIG.menuTracks || {};
-      const p1 = tracks.part1 || CONFIG.menuTrackSrc || '';
-      const p2 = tracks.part2 || '';
-      const p3 = tracks.part3 || '';
+      let list = [];
+      if (Array.isArray(CONFIG.menuTracks)) {
+        list = CONFIG.menuTracks.filter(Boolean);
+      } else if (CONFIG.menuTracks && typeof CONFIG.menuTracks === 'object') {
+        list = Object.keys(CONFIG.menuTracks)
+          .sort()
+          .map((k) => CONFIG.menuTracks[k])
+          .filter(Boolean);
+      }
+      if (!list.length && CONFIG.menuTrackSrc) {
+        list = [CONFIG.menuTrackSrc];
+      }
+      if (!list.length) return '';
 
-      const part2Start = Math.ceil(TOTAL_DAYS / 3) + 1;
-      const part3Start = Math.ceil((TOTAL_DAYS * 2) / 3) + 1;
-      const candidates =
-        stage >= part3Start ? [p3, p2, p1] : stage >= part2Start ? [p2, p1] : [p1];
+      const clampedStage = Math.min(TOTAL_DAYS, Math.max(1, Number(stage) || 1));
+      const idx = Math.min(
+        list.length - 1,
+        Math.floor(((clampedStage - 1) * list.length) / TOTAL_DAYS)
+      );
 
-      for (const raw of candidates) {
-        if (!raw) continue;
-        const enc = encodeURI(raw);
+      for (let i = idx; i >= 0; i--) {
+        const enc = encodeURI(list[i]);
         if (!failedMenuUrls.has(enc)) return enc;
       }
-      return p1 ? encodeURI(p1) : '';
+      for (let i = idx + 1; i < list.length; i++) {
+        const enc = encodeURI(list[i]);
+        if (!failedMenuUrls.has(enc)) return enc;
+      }
+      return '';
     }
 
     function ensureMenuTrackLoaded() {

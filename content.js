@@ -15,15 +15,19 @@ window.ADVENT_CONFIG = {
   // Главное фото-пазл, которое собирается под открытыми дверцами
   puzzlePhoto: "media/richard-main.jpg",
 
-  // Фоновая музыка в главном меню — разделена на 3 части по мере ухудшения погоды:
-  // part1: Дни 1–4  (29 декабря — 1 января)
-  // part2: Дни 5–7  (2 января — 4 января)
-  // part3: Дни 8–10 (5 января — 7 января)
-  menuTracks: {
-    part1: "Музло/фоновая песня 1.mp3",
-    part2: "Музло/фоновая песня 2.mp3",
-    part3: "Музло/фоновая песня 3.mp3"
-  },
+  // Фоновая музыка в главном меню — 5 частей (по 2 дня на трек, по мере ухудшения погоды):
+  // 1: Дни 1–2  (29 декабря — 30 декабря)
+  // 2: Дни 3–4  (31 декабря — 1 января)
+  // 3: Дни 5–6  (2 января — 3 января)
+  // 4: Дни 7–8  (4 января — 5 января)
+  // 5: Дни 9–10 (6 января — 7 января)
+  menuTracks: [
+    "Музло/фоновая песня 1.mp3",
+    "Музло/фоновая песня 2.mp3?v=2",
+    "Музло/фоновая песня 3.mp3?v=2",
+    "Музло/фоновая песня 4.mp3",
+    "Музло/фоновая песня 5.mp3"
+  ],
 
   hero: {
     edition: "29.12 — 07.01",
@@ -190,6 +194,7 @@ window.ADVENT_CONFIG = {
       gridArea: "1 / 1 / 2 / 2", // левый верхний угол (1x1)
       tone: "black",
       art: "",
+      trackSrc: "Музло/2 января.mp3?v=2",
       title: "День 5 · Диагностика организма",
       tagline: "",
       type: "body-scanner",
@@ -250,7 +255,7 @@ window.ADVENT_CONFIG = {
       tone: "black",
       art: "paws",
       artLayout: "top-num",
-      trackSrc: "Музло/2 января.mp3",
+      trackSrc: "Музло/3 января.mp3",
       title: "День 6 · Слайд-шоу 2007",
       tagline: "",
       type: "cheap-slideshow",
@@ -291,7 +296,7 @@ window.ADVENT_CONFIG = {
       tone: "white",
       art: "pine-tree",
       artLayout: "top-num",
-      trackSrc: "Музло/30 декабря.mp3",
+      trackSrc: "Музло/4 января.mp3",
       title: "День 7",
       tagline: "",
       type: "video-sequence",
@@ -314,6 +319,7 @@ window.ADVENT_CONFIG = {
       gridArea: "3 / 2 / 4 / 4", // центр (2x1)
       tone: "ash",
       art: "",
+      trackSrc: "Музло/5 января.mp3",
       title: "День 8 · Давай порисуем",
       tagline: "",
       type: "paint-studio",
@@ -338,6 +344,7 @@ window.ADVENT_CONFIG = {
       tone: "black",
       art: "santa-cap",
       artLayout: "left-num",
+      trackSrc: "Музло/6 января.mp3",
       title: "День 9 · Колесо выбора",
       tagline: "",
       type: "january-wheel",
@@ -367,6 +374,7 @@ window.ADVENT_CONFIG = {
       tone: "burgundy",
       art: "cat-nose-card",
       artLayout: "top-num",
+      trackSrc: "Музло/7 января.mp3",
       title: "День 10 · Гранд-финал",
       tagline: "",
       type: "grand-finale",
