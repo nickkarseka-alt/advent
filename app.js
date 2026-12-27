@@ -6,9 +6,11 @@
   const STORAGE_KEY = 'makmafya_bento_opened_v3';
   const VOLUME_KEY = 'makmafya_volume_v1';
   const PAINT_SAVE_KEY = 'makmafya_paint_v1';
+  const INTRO_DISMISSED_KEY = 'makmafya_intro_dismissed_v1';
 
   const dialog = document.getElementById('day-dialog');
   const loreDialog = document.getElementById('lore-dialog');
+  const introDialog = document.getElementById('intro-dialog');
 
   const CloudSync = (() => {
     function getCloud() {
@@ -31,7 +33,7 @@
       const cs = getCloud();
       if (!cs) return;
       try {
-        cs.getItems([STORAGE_KEY, VOLUME_KEY], (err, vals) => {
+        cs.getItems([STORAGE_KEY, VOLUME_KEY, INTRO_DISMISSED_KEY], (err, vals) => {
           if (err || !vals) return;
           if (vals[STORAGE_KEY]) {
             try {
@@ -68,6 +70,21 @@
               DailyMusic.setSyncedVolume(cv);
             }
           }
+
+          if (vals[INTRO_DISMISSED_KEY] === '1') {
+            try {
+              localStorage.setItem(INTRO_DISMISSED_KEY, '1');
+            } catch (_) {}
+            if (introDialog?.open) closeTopLayer(introDialog);
+          } else {
+            let localIntroDismissed = false;
+            try {
+              localIntroDismissed = localStorage.getItem(INTRO_DISMISSED_KEY) === '1';
+            } catch (_) {}
+            if (localIntroDismissed) {
+              set(INTRO_DISMISSED_KEY, '1');
+            }
+          }
         });
       } catch (_) {}
     }
@@ -88,7 +105,8 @@
       tg.setHeaderColor?.('#070708');
       tg.setBackgroundColor?.('#070708');
       tg.BackButton?.onClick?.(() => {
-        if (loreDialog?.open) closeTopLayer(loreDialog);
+        if (introDialog?.open) closeTopLayer(introDialog);
+        else if (loreDialog?.open) closeTopLayer(loreDialog);
         else if (dialog?.open) closeTopLayer(dialog);
       });
       if (appReadyForCloud) CloudSync.pullInitial();
@@ -297,6 +315,7 @@
     let activeStage = 1;
     let userMuted = savedVol === 0;
     let inCardModal = false;
+    let introActive = false;
     let activeCardHasTrack = false;
     let videoIsPlaying = false;
     let unlockedOnce = false;
@@ -479,6 +498,13 @@
       ensureMenuTrackLoaded();
       applyAllVolumes();
 
+      if (introActive) {
+        fadeTo(menuCh, 0, 200);
+        fadeTo(cardCh, 0, 200);
+        syncButtonUI();
+        return;
+      }
+
       if (userMuted || savedVol === 0) {
         fadeTo(menuCh, 0, 220);
         fadeTo(cardCh, 0, 220);
@@ -557,6 +583,7 @@
 
       const unlockOnGesture = (e) => {
         wireWebAudioGain();
+        if (introActive) return;
         if (unlockedOnce || userMuted) return;
         if (e.target?.closest?.('#sound-toggle, #volume-slider')) return;
         reconcile({ menuFadeInMs: 1200, cardFadeInMs: 800 });
@@ -649,7 +676,19 @@
       syncButtonUI();
     }
 
-    return { init, toggle, enterCard, exitCard, setVideoPlaying, setStage, suspend, resume, setSyncedVolume };
+    function setIntroActive(active) {
+      introActive = Boolean(active);
+      if (introActive) {
+        fadeTo(menuCh, 0, 200);
+        fadeTo(cardCh, 0, 200);
+        syncButtonUI();
+      } else {
+        wireWebAudioGain();
+        reconcile({ menuFadeInMs: 1400 });
+      }
+    }
+
+    return { init, toggle, enterCard, exitCard, setVideoPlaying, setStage, suspend, resume, setSyncedVolume, setIntroActive };
   })();
 
   // ==========================================================================
@@ -958,7 +997,7 @@
       lastTime = now;
       const step60 = dt * 60;
 
-      if (accumProgress < 1) {
+      if (accumProgress < 1 && !introDialog?.open) {
         const fillDuration = getFillDurationSec(weatherStage);
         accumProgress = Math.min(1, accumProgress + dt / fillDuration);
         cssSyncAcc += dt;
@@ -1300,7 +1339,7 @@
     dlg.addEventListener('close', () => {
       dlg.returnValue = '';
       onAfterClose?.();
-      if (!dialog?.open && !loreDialog?.open) {
+      if (!dialog?.open && !loreDialog?.open && !introDialog?.open) {
         tg?.BackButton?.hide?.();
       }
     });
@@ -1315,6 +1354,221 @@
   });
 
   setupDialogDismiss(loreDialog);
+
+  const IntroSequence = (() => {
+    const cfg = CONFIG.intro;
+    const videoEl = document.getElementById('intro-video');
+    const unmuteBtn = document.getElementById('intro-unmute-btn');
+    const skipBtn = document.getElementById('intro-skip-btn');
+    const wellTitleEl = document.getElementById('intro-well-title');
+    const paragraphsEl = document.getElementById('intro-paragraphs');
+    const continueBtn = document.getElementById('intro-continue-btn');
+    const dismissBtn = document.getElementById('intro-dismiss-btn');
+    const layers = ['intro-step-video', 'intro-step-well', 'intro-step-text'].map((id) =>
+      document.getElementById(id)
+    );
+
+    let phase = 'idle'; // 'idle' | 'video' | 'well' | 'text'
+    let timers = [];
+
+    function schedule(fn, ms) {
+      const t = setTimeout(() => {
+        timers = timers.filter((item) => item !== t);
+        fn();
+      }, ms);
+      timers.push(t);
+    }
+
+    function clearTimers() {
+      timers.forEach((t) => clearTimeout(t));
+      timers = [];
+    }
+
+    function setLayer(activeId) {
+      layers.forEach((el) => {
+        if (!el) return;
+        const active = el.id === activeId;
+        el.classList.toggle('is-active', active);
+        el.setAttribute('aria-hidden', String(!active));
+      });
+    }
+
+    function isDismissed() {
+      try {
+        return localStorage.getItem(INTRO_DISMISSED_KEY) === '1';
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function markDismissed() {
+      try {
+        localStorage.setItem(INTRO_DISMISSED_KEY, '1');
+      } catch (_) {}
+      CloudSync.set(INTRO_DISMISSED_KEY, '1');
+    }
+
+    function clearDismissed() {
+      try {
+        localStorage.removeItem(INTRO_DISMISSED_KEY);
+      } catch (_) {}
+      CloudSync.remove(INTRO_DISMISSED_KEY);
+    }
+
+    function pauseVideo() {
+      if (videoEl && !videoEl.paused) {
+        videoEl.pause();
+      }
+    }
+
+    function transitionToText() {
+      if (phase === 'text' || phase === 'idle') return;
+      phase = 'text';
+      clearTimers();
+      pauseVideo();
+      if (unmuteBtn) unmuteBtn.hidden = true;
+      if (skipBtn) skipBtn.hidden = true;
+      setLayer(null);
+      schedule(() => {
+        if (phase === 'text') setLayer('intro-step-text');
+      }, 580);
+    }
+
+    function transitionToWell() {
+      if (phase !== 'video') return;
+      phase = 'well';
+      clearTimers();
+      pauseVideo();
+      if (unmuteBtn) unmuteBtn.hidden = true;
+      setLayer(null);
+      schedule(() => {
+        if (phase === 'well') setLayer('intro-step-well');
+      }, 580);
+      schedule(() => {
+        transitionToText();
+      }, 2600);
+    }
+
+    function hydrate() {
+      if (!cfg) return;
+      if (wellTitleEl) wellTitleEl.textContent = cfg.wellText || 'WELL WELL.';
+      if (paragraphsEl) {
+        paragraphsEl.textContent = '';
+        (cfg.paragraphs || []).forEach((text) => {
+          const p = document.createElement('p');
+          p.textContent = text;
+          paragraphsEl.appendChild(p);
+        });
+      }
+      if (continueBtn) continueBtn.textContent = cfg.continueBtn || 'Погнали';
+      if (dismissBtn) dismissBtn.textContent = cfg.dismissBtn || 'Больше не показывать';
+    }
+
+    function unmuteVideo() {
+      if (!videoEl || phase !== 'video') return;
+      videoEl.muted = false;
+      if (unmuteBtn) unmuteBtn.hidden = true;
+      videoEl.play().catch(() => {});
+      haptic('light');
+    }
+
+    function open({ force = false } = {}) {
+      if (!introDialog || !cfg) return;
+      if (!force && isDismissed()) return;
+
+      hydrate();
+      clearTimers();
+      phase = 'video';
+      if (skipBtn) skipBtn.hidden = false;
+      if (unmuteBtn) unmuteBtn.hidden = true;
+      setLayer('intro-step-video');
+
+      DailyMusic.setIntroActive(true);
+      if (!introDialog.open) introDialog.showModal();
+      tg?.BackButton?.show?.();
+
+      if (!videoEl) {
+        transitionToWell();
+        return;
+      }
+
+      const targetSrc = encodeURI(cfg.videoSrc);
+      if (videoEl.getAttribute('data-loaded-src') !== targetSrc) {
+        videoEl.src = targetSrc;
+        videoEl.setAttribute('data-loaded-src', targetSrc);
+      }
+      try {
+        videoEl.currentTime = 0;
+      } catch (_) {}
+      videoEl.muted = false;
+
+      const p = videoEl.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          if (phase !== 'video') return;
+          videoEl.muted = true;
+          if (unmuteBtn) unmuteBtn.hidden = false;
+          const mp = videoEl.play();
+          if (mp && typeof mp.catch === 'function') {
+            mp.catch(() => {
+              if (phase === 'video') transitionToWell();
+            });
+          }
+        });
+      }
+    }
+
+    function onVisibilityChange(hidden) {
+      if (hidden) {
+        pauseVideo();
+      } else if (introDialog?.open && phase === 'video' && videoEl?.paused) {
+        videoEl.play().catch(() => {});
+      }
+    }
+
+    videoEl?.addEventListener('ended', () => {
+      if (phase === 'video') transitionToWell();
+    });
+    videoEl?.addEventListener('error', () => {
+      if (phase === 'video') transitionToWell();
+    });
+    videoEl?.addEventListener('click', () => {
+      if (videoEl.muted && phase === 'video') {
+        unmuteVideo();
+      }
+    });
+    unmuteBtn?.addEventListener('click', unmuteVideo);
+    skipBtn?.addEventListener('click', () => {
+      haptic('light');
+      transitionToText();
+    });
+    continueBtn?.addEventListener('click', () => {
+      haptic('light');
+      closeTopLayer(introDialog);
+    });
+    dismissBtn?.addEventListener('click', () => {
+      haptic('medium');
+      markDismissed();
+      closeTopLayer(introDialog);
+    });
+
+    introDialog?.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      closeTopLayer(introDialog);
+    });
+    introDialog?.addEventListener('close', () => {
+      introDialog.returnValue = '';
+      clearTimers();
+      phase = 'idle';
+      pauseVideo();
+      DailyMusic.setIntroActive(false);
+      if (!dialog?.open && !loreDialog?.open && !introDialog?.open) {
+        tg?.BackButton?.hide?.();
+      }
+    });
+
+    return { open, isDismissed, clearDismissed, onVisibilityChange };
+  })();
 
   document.getElementById('dialog-close-btn')?.addEventListener('click', () => closeTopLayer(dialog));
   document.getElementById('lore-close-btn')?.addEventListener('click', () => closeTopLayer(loreDialog));
@@ -3807,12 +4061,18 @@
     }
   });
 
+  document.getElementById('replay-intro-btn')?.addEventListener('click', () => {
+    haptic('light');
+    IntroSequence.open({ force: true });
+  });
+
   document.getElementById('reset-progress-btn')?.addEventListener('click', () => {
     openedIds.clear();
     isMergedView = false;
     document.getElementById('calendar-grid')?.classList.remove('is-merged');
     saveOpened();
     CloudSync.remove(STORAGE_KEY);
+    IntroSequence.clearDismissed();
     try {
       localStorage.removeItem(PAINT_SAVE_KEY);
     } catch (_) {}
@@ -3861,9 +4121,11 @@
       document.querySelectorAll('#dialog-body video').forEach((v) => {
         if (!v.paused) v.pause();
       });
+      IntroSequence.onVisibilityChange(true);
       DailyMusic.suspend();
     } else {
       checkMidnightRollover();
+      IntroSequence.onVisibilityChange(false);
       DailyMusic.resume();
     }
   });
@@ -3903,6 +4165,7 @@
   DailyMusic.init(weatherStage);
   appReadyForCloud = true;
   CloudSync.pullInitial();
+  IntroSequence.open();
   if (typeof window.requestIdleCallback === 'function') {
     window.requestIdleCallback(initSmartPreload, { timeout: 2500 });
   } else {

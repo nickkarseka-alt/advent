@@ -18,7 +18,7 @@
   <!-- Telegram Mini App SDK -->
   <script id="tg-sdk" src="https://telegram.org/js/telegram-web-app.js" async></script>
 
-  <link rel="stylesheet" href="styles.css?v=38">
+  <link rel="stylesheet" href="styles.css?v=39">
 </head>
 <body>
   <!-- Морозная дымка по краям -->
@@ -32,6 +32,7 @@
         <div class="author-toolbar__actions">
           <button type="button" id="toggle-lock-mode" class="toolbar-btn">Замки</button>
           <button type="button" id="preview-puzzle-btn" class="toolbar-btn">Весь пазл</button>
+          <button type="button" id="replay-intro-btn" class="toolbar-btn toolbar-btn--ghost">Интро</button>
           <button type="button" id="reset-progress-btn" class="toolbar-btn toolbar-btn--ghost">Сброс</button>
           <button type="button" id="close-dev-btn" class="toolbar-btn toolbar-btn--ghost" title="Скрыть меню разработчика">Выйти</button>
         </div>
@@ -107,6 +108,35 @@
   <!-- Нарастающие сугробы внизу экрана (динамический SVG) -->
   <div id="snowdrifts" class="snowdrifts" aria-hidden="true"></div>
 
+  <!-- Стартовое интро при открытии приложения -->
+  <dialog id="intro-dialog" class="intro-dialog" aria-labelledby="intro-well-title">
+    <div class="intro-stage">
+      <button type="button" id="intro-skip-btn" class="intro-skip-btn">пропустить →</button>
+
+      <div id="intro-step-video" class="intro-layer is-active">
+        <div class="intro-video-wrap">
+          <video id="intro-video" class="intro-video" playsinline preload="auto"></video>
+          <button type="button" id="intro-unmute-btn" class="intro-unmute-btn" hidden>🔊 Включить звук</button>
+        </div>
+      </div>
+
+      <div id="intro-step-well" class="intro-layer" aria-hidden="true">
+        <p id="intro-well-title" class="intro-well-text">WELL WELL.</p>
+      </div>
+
+      <div id="intro-step-text" class="intro-layer" aria-hidden="true">
+        <div class="intro-card">
+          <span class="intro-card__badge">WELL WELL.</span>
+          <div id="intro-paragraphs" class="intro-card__body"></div>
+          <div class="intro-card__actions">
+            <button type="button" id="intro-continue-btn" class="btn-primary">Погнали</button>
+            <button type="button" id="intro-dismiss-btn" class="btn-primary btn-secondary intro-dismiss-btn">Больше не показывать</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Окно по клику на заголовок «Макмафин епте погружаемся» -->
   <dialog id="lore-dialog" class="day-dialog lore-dialog" closedby="any" aria-labelledby="lore-dialog-title">
     <div class="day-dialog__frame">
@@ -173,7 +203,7 @@
     <span>потряси телефон, чтобы убрать снег</span>
   </button>
 
-  <script src="content.js?v=38"></script>
-  <script src="app.js?v=38"></script>
+  <script src="content.js?v=39"></script>
+  <script src="app.js?v=39"></script>
 </body>
 </html>
