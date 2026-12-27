@@ -259,6 +259,7 @@ window.ADVENT_CONFIG = {
         firstBtn: "давай уже новый год",
         secondBtn: "точно??",
         afterScratchText: "а давай посмотрим всякие фотки за прошлые года хах))",
+        endBtn: "эх малупань",
         slides: [
           { src: "2 января контент/1.jpg?v=2", fx: "fx-spin-zoom" },
           { src: "2 января контент/2.jpg?v=2", fx: "fx-slam-bounce" },

@@ -1238,7 +1238,7 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
   background: #050505;
   border: 1px solid var(--border-strong);
   margin: 12px auto 0;
-  cursor: pointer;
+  cursor: default;
   user-select: none;
 }
 

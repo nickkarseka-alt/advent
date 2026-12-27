@@ -1655,7 +1655,9 @@
       function preloadNeighbors(centerIdx) {
         if (!slides.length) return;
         for (const offset of [1, 2]) {
-          const rawSrc = slides[(centerIdx + offset) % slides.length]?.src;
+          const nextIdx = centerIdx + offset;
+          if (nextIdx < 0 || nextIdx >= slides.length) continue;
+          const rawSrc = slides[nextIdx]?.src;
           if (!rawSrc || preloadedSlides.has(rawSrc)) continue;
           preloadedSlides.add(rawSrc);
           const pre = new Image();
@@ -1681,8 +1683,8 @@
             <canvas id="cheap-scratch-canvas" class="scratch-canvas cheap-scratch-canvas" tabindex="0" aria-label="Потри квадратик, чтобы открыть фото"></canvas>
           </div>
           ${p.afterScratchText ? `<div id="cheap-after-scratch" class="after-video-msg" style="margin-top:10px" hidden>${p.afterScratchText}</div>` : ''}
-          <div id="cheap-controls" class="cheap-controls" hidden>
-            <button type="button" id="cheap-next" class="btn-primary">Дальше</button>
+          <div id="cheap-end-wrap" class="cheap-controls" hidden>
+            <button type="button" id="cheap-end-btn" class="btn-primary seq-reveal">${p.endBtn || 'эх малупань'}</button>
           </div>
         </div>
       `;
@@ -1698,8 +1700,8 @@
       const canvas = container.querySelector('#cheap-canvas');
       const scratchCanvas = container.querySelector('#cheap-scratch-canvas');
       const afterScratchEl = container.querySelector('#cheap-after-scratch');
-      const controls = container.querySelector('#cheap-controls');
-      const nextBtn = container.querySelector('#cheap-next');
+      const endWrap = container.querySelector('#cheap-end-wrap');
+      const endBtn = container.querySelector('#cheap-end-btn');
 
       let cw = 296;
       let ch = 296;
@@ -1780,8 +1782,8 @@
       }
 
       function showSlide(targetIdx, withBoom = true) {
-        if (!slides.length) return;
-        idx = ((targetIdx % slides.length) + slides.length) % slides.length;
+        if (!slides.length || targetIdx < 0 || targetIdx >= slides.length) return;
+        idx = targetIdx;
         const slide = slides[idx];
 
         if (img) {
@@ -1796,10 +1798,21 @@
         preloadNeighbors(idx);
       }
 
-      function resetAutoTimer() {
+      function startAutoTimer() {
         clearInterval(autoTimer);
         autoTimer = setInterval(() => {
-          if (running && scratchRevealed) showSlide(idx + 1, true);
+          if (!running || !scratchRevealed) return;
+          if (idx < slides.length - 1) {
+            showSlide(idx + 1, true);
+          } else {
+            clearInterval(autoTimer);
+            autoTimer = null;
+            if (endWrap && endWrap.hidden) {
+              haptic('light');
+              endWrap.hidden = false;
+              endWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+          }
         }, 5000);
       }
 
@@ -1875,15 +1888,10 @@
         scratchCanvas?.classList.add('is-cleared');
         if (afterScratchEl) {
           afterScratchEl.hidden = false;
-        }
-        if (controls) {
-          controls.hidden = false;
-          controls.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        } else if (afterScratchEl) {
           afterScratchEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
         triggerExplosion(0);
-        resetAutoTimer();
+        startAutoTimer();
       }
 
       function initScratchSquare() {
@@ -2024,16 +2032,9 @@
         });
       });
 
-      nextBtn?.addEventListener('click', () => {
-        if (!scratchRevealed) return;
-        showSlide(idx + 1, true);
-        resetAutoTimer();
-      });
-
-      stage?.addEventListener('click', () => {
-        if (!scratchRevealed) return;
-        showSlide(idx + 1, true);
-        resetAutoTimer();
+      endBtn?.addEventListener('click', () => {
+        haptic('light');
+        closeTopLayer(dialog);
       });
 
       return () => {
