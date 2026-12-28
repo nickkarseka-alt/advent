@@ -100,7 +100,7 @@ body {
   z-index: 2;
   max-width: 420px;
   margin: 0 auto;
-  padding: max(8px, env(safe-area-inset-top)) 14px max(22px, env(safe-area-inset-bottom));
+  padding: max(18px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
 }
 
 /* Физическая встряска всего календаря при нажатии «Стряхнуть снег» */
@@ -258,7 +258,7 @@ body {
 /* Шапка */
 .header {
   text-align: center;
-  margin-bottom: 10px;
+  margin-bottom: 18px;
 }
 
 .header__top {
@@ -266,7 +266,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 16px;
 }
 
 .header__meta {
@@ -336,7 +336,7 @@ body {
   justify-content: center;
   flex-wrap: wrap;
   gap: 7px;
-  padding: 5px 11px;
+  padding: 8px 16px;
   border-radius: 8px;
   border: 1px solid rgba(143, 24, 41, 0.55);
   background: linear-gradient(135deg, rgba(110, 18, 31, 0.22), rgba(17, 17, 19, 0.88));
@@ -368,9 +368,9 @@ body {
 }
 
 .header__sub {
-  margin: 6px 0 0;
+  margin: 12px 0 0;
   font-size: 12px;
-  line-height: 1.38;
+  line-height: 1.45;
   color: var(--grey);
 }
 
@@ -473,7 +473,19 @@ body {
 
 @media (max-height: 730px) {
   .bento-grid {
-    width: min(100%, 302px);
+    width: min(100%, 328px);
+  }
+}
+
+@media (max-height: 630px) {
+  .header {
+    margin-bottom: 14px;
+  }
+  .header__top {
+    margin-bottom: 12px;
+  }
+  .bento-grid {
+    width: min(100%, 294px);
   }
 }
 
