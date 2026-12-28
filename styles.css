@@ -235,6 +235,10 @@ body {
   display: inline-flex;
 }
 
+.snow-host[hidden] {
+  display: none;
+}
+
 .ui-snowcap {
   position: absolute;
   top: -4px;
@@ -368,10 +372,14 @@ body {
 }
 
 .header__sub {
-  margin: 12px 0 0;
-  font-size: 12px;
+  margin: 2px 0 0;
+  font-size: 13px;
   line-height: 1.45;
-  color: var(--grey);
+  color: #b4b4bc;
+}
+
+.snow-host:not([hidden]) + .header__sub {
+  margin-top: 12px;
 }
 
 /* Аккуратное всплывающее уведомление «потряси телефон, чтобы убрать снег» */

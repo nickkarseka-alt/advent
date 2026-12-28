@@ -1654,17 +1654,12 @@
     closeTopLayer(loreDialog);
   });
 
-  document.getElementById('hero-title-btn')?.addEventListener('click', () => {
-    if (openedIds.size >= CONFIG.days.length) return;
-    haptic('medium');
-    updateLoreDialogWeatherUI();
-    loreDialog?.showModal();
-    tg?.BackButton?.show?.();
-  });
-
   function hydrateHero() {
     document.getElementById('hero-edition').textContent = CONFIG.hero.edition;
-    document.getElementById('hero-title').textContent = CONFIG.hero.title;
+    const titleEl = document.getElementById('hero-title');
+    if (titleEl) {
+      titleEl.textContent = CONFIG.hero.completedTitle || 'урааа Макманя все прошлаа';
+    }
     document.getElementById('hero-subtitle').textContent = CONFIG.hero.subtitle;
     document.getElementById('lore-dialog-title').textContent = CONFIG.hero.title;
     document.getElementById('lore-dialog-text').textContent =
@@ -1693,21 +1688,19 @@
     if (counter) {
       counter.textContent = `${openedIds.size} / ${CONFIG.days.length}`;
     }
+    const titleHost = document.getElementById('hero-title-host');
     const titleBtn = document.getElementById('hero-title-btn');
     const titleEl = document.getElementById('hero-title');
+    if (titleHost) {
+      titleHost.hidden = !allOpened;
+    }
     if (titleEl) {
-      titleEl.textContent = allOpened
-        ? CONFIG.hero.completedTitle || 'урааа Макманя все прошлаа'
-        : CONFIG.hero.title;
+      titleEl.textContent = CONFIG.hero.completedTitle || 'урааа Макманя все прошлаа';
     }
     if (titleBtn) {
-      titleBtn.classList.toggle('is-completed', allOpened);
-      titleBtn.disabled = allOpened;
-      if (allOpened) {
-        titleBtn.removeAttribute('aria-haspopup');
-      } else {
-        titleBtn.setAttribute('aria-haspopup', 'dialog');
-      }
+      titleBtn.classList.add('is-completed');
+      titleBtn.disabled = true;
+      titleBtn.removeAttribute('aria-haspopup');
     }
     const mergeBtn = document.getElementById('merge-photo-btn');
     if (mergeBtn) {
