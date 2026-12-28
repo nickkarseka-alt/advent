@@ -2979,6 +2979,17 @@
       let alive = true;
       let rafId = null;
       let lastLandedIdx = -1;
+      let activeWheelVideo = null;
+
+      function stopWheelVideo() {
+        if (activeWheelVideo) {
+          try {
+            if (!activeWheelVideo.paused) activeWheelVideo.pause();
+          } catch (_) {}
+          activeWheelVideo = null;
+          DailyMusic.setVideoPlaying(false);
+        }
+      }
 
       function wrapWheelLabel(label, maxCharsPerLine = 11) {
         const text = String(label || '').trim();
@@ -3022,7 +3033,11 @@
           ctx.moveTo(0, 0);
           ctx.arc(0, 0, rad, a0, a1);
           ctx.closePath();
-          ctx.fillStyle = FILLS[i % FILLS.length];
+          let fill = FILLS[i % FILLS.length];
+          if (i === count - 1 && fill === FILLS[0]) {
+            fill = FILLS[1];
+          }
+          ctx.fillStyle = fill;
           ctx.fill();
           ctx.strokeStyle = '#31313a';
           ctx.lineWidth = 1.5;
@@ -3056,6 +3071,7 @@
 
       spinBtn?.addEventListener('click', () => {
         if (spinning || !sectors.length) return;
+        stopWheelVideo();
         spinning = true;
         spinBtn.disabled = true;
         if (resultEl) resultEl.hidden = true;
@@ -3111,7 +3127,33 @@
           markDayOpened(day.id);
           haptic('success');
           if (resultEl && landed) {
-            resultEl.innerHTML = `<div style="font-family:var(--font-mono);font-size:10.5px;color:#f4a4b2;margin-bottom:4px">ВЫПАЛО: ${landed.label.toUpperCase()}</div><div>${landed.result}</div>`;
+            resultEl.textContent = '';
+            const badgeEl = document.createElement('div');
+            badgeEl.style.cssText = 'font-family:var(--font-mono);font-size:10.5px;color:#f4a4b2;margin-bottom:4px';
+            badgeEl.textContent = `ВЫПАЛО: ${String(landed.label || '').toUpperCase()}`;
+            const textEl = document.createElement('div');
+            textEl.textContent = landed.result || '';
+            resultEl.appendChild(badgeEl);
+            resultEl.appendChild(textEl);
+
+            if (landed.videoSrc) {
+              const frame = document.createElement('div');
+              frame.className = 'video-frame';
+              frame.style.marginTop = '10px';
+              const vid = document.createElement('video');
+              vid.controls = true;
+              vid.playsInline = true;
+              vid.preload = 'metadata';
+              vid.src = encodeURI(landed.videoSrc);
+              vid.addEventListener('play', () => DailyMusic.setVideoPlaying(true));
+              vid.addEventListener('pause', () => DailyMusic.setVideoPlaying(false));
+              vid.addEventListener('ended', () => DailyMusic.setVideoPlaying(false));
+              frame.appendChild(vid);
+              resultEl.appendChild(frame);
+              activeWheelVideo = vid;
+              vid.play().catch(() => {});
+            }
+
             resultEl.hidden = false;
             resultEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           }
@@ -3122,6 +3164,7 @@
 
       return () => {
         alive = false;
+        stopWheelVideo();
         if (rafId) {
           cancelAnimationFrame(rafId);
           rafId = null;

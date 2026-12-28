@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       test_date:
-        description: 'Дата для теста (например 2026-12-29), пусто = сегодня по МСК'
+        description: 'intro для подводки, или дата (например 2026-12-29); пусто = сегодня по МСК'
         required: false
         type: string
 
