@@ -1947,6 +1947,7 @@
       const p = day.payload;
       let timer1 = null;
       let timer2 = null;
+      let timer3 = null;
 
       container.innerHTML = `
         <div id="seq-intro" class="card-box seq-reveal">
@@ -1983,6 +1984,8 @@
             </div>
           </div>
         </div>
+        ${p.bonusText ? `<div id="seq-bonus-text" class="card-box seq-reveal" style="margin-top:12px" hidden><p>${p.bonusText}</p></div>` : ''}
+        ${p.bonusVideoSrc ? `<div id="seq-v3-wrap" class="cinema-frame seq-reveal" style="margin-top:12px;margin-bottom:0" hidden><video id="seq-v3" class="cinema-video" src="${encodeURI(p.bonusVideoSrc)}" controls playsinline preload="metadata"></video></div>` : ''}
         <div id="seq-outro" class="after-video-msg" hidden>${p.outroText}</div>
       `;
 
@@ -1992,6 +1995,9 @@
       const circleStage = container.querySelector('#seq-circle-stage');
       const circleWrap = container.querySelector('#seq-circle-wrap');
       const v2 = container.querySelector('#seq-v2');
+      const bonusTextBox = container.querySelector('#seq-bonus-text');
+      const v3Wrap = container.querySelector('#seq-v3-wrap');
+      const v3 = container.querySelector('#seq-v3');
       const outroBox = container.querySelector('#seq-outro');
 
       timer1 = setTimeout(() => {
@@ -2046,6 +2052,31 @@
       v2?.addEventListener('ended', () => {
         circleWrap?.classList.remove('is-playing');
         DailyMusic.setVideoPlaying(false);
+        if (v3Wrap && v3) {
+          haptic('light');
+          if (bonusTextBox) {
+            bonusTextBox.hidden = false;
+            bonusTextBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          clearTimeout(timer3);
+          timer3 = setTimeout(() => {
+            v3Wrap.hidden = false;
+            v3Wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            v3.play().catch(() => {});
+          }, 850);
+        } else {
+          haptic('success');
+          if (outroBox) {
+            outroBox.hidden = false;
+            outroBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+      });
+
+      v3?.addEventListener('play', () => DailyMusic.setVideoPlaying(true));
+      v3?.addEventListener('pause', () => DailyMusic.setVideoPlaying(false));
+      v3?.addEventListener('ended', () => {
+        DailyMusic.setVideoPlaying(false);
         haptic('success');
         if (outroBox) {
           outroBox.hidden = false;
@@ -2056,8 +2087,10 @@
       return () => {
         clearTimeout(timer1);
         clearTimeout(timer2);
+        clearTimeout(timer3);
         if (v1 && !v1.paused) v1.pause();
         if (v2 && !v2.paused) v2.pause();
+        if (v3 && !v3.paused) v3.pause();
         DailyMusic.setVideoPlaying(false);
       };
     },
