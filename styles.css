@@ -1756,11 +1756,16 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
   user-select: none;
 }
 
-.paint-actions {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
-  margin-top: 10px;
+.paint-hint {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.45;
+  color: #d4d4d8;
+  text-align: center;
 }
 
 .paint-status {
@@ -1778,146 +1783,12 @@ dialog.day-dialog[open]:where(:not([data-closing]))::backdrop {
   opacity: 1;
 }
 
-.paint-preview {
-  margin-top: 10px;
-  padding: 12px;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  border: 1px solid var(--burgundy-bright);
-  animation: pop-after-video 0.26s ease both;
-}
-
-.paint-preview__badge {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: var(--burgundy);
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--white);
-}
-
-.paint-export-img {
-  display: block;
-  width: 100%;
-  max-width: 240px;
-  aspect-ratio: 1 / 1;
-  margin: 8px auto;
-  border-radius: 6px;
-  border: 1px solid var(--border-strong);
-}
-
-.paint-preview__hint {
-  font-size: 12px;
-  color: #c8c8d0;
-  text-align: center;
-  line-height: 1.4;
-  margin: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .paint-swatch {
     transition: border-color 0.14s ease, box-shadow 0.14s ease;
   }
   .paint-swatch.is-active {
     transform: none;
-  }
-  .paint-preview {
-    animation: cheap-fade-calm 0.2s ease both;
-  }
-}
-
-/* День 10: Скрин-пруф собранного фото и отправка в Telegram */
-.proof-box {
-  margin-top: 12px;
-  padding: 12px;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  border: 1px solid var(--burgundy-bright);
-  animation: pop-after-video 0.26s ease both;
-}
-
-.proof-box__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.proof-shot-wrap {
-  position: relative;
-  width: 100%;
-  max-width: 240px;
-  margin: 0 auto;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid var(--border-strong);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7);
-}
-
-.proof-shot-img {
-  display: block;
-  width: 100%;
-  max-width: 240px;
-  margin: 0 auto;
-  border-radius: 8px;
-}
-
-.proof-shutter {
-  position: absolute;
-  inset: 0;
-  background: #fff;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.proof-shutter.is-flashing {
-  animation: proof-shutter-flash 0.45s ease-out both;
-}
-
-@keyframes proof-shutter-flash {
-  0% { opacity: 0.92; }
-  100% { opacity: 0; }
-}
-
-.proof-status {
-  margin-top: 8px;
-  min-height: 18px;
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: #f4a4b2;
-  line-height: 1.4;
-}
-
-.proof-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.proof-actions .tg-link-btn {
-  margin-top: 0;
-}
-
-.proof-hint {
-  margin: 8px 0 0;
-  font-size: 11.5px;
-  color: var(--grey);
-  text-align: center;
-  line-height: 1.4;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .proof-box {
-    animation: cheap-fade-calm 0.2s ease both;
-  }
-  .proof-shutter.is-flashing {
-    animation: none;
   }
 }
 
