@@ -3256,7 +3256,7 @@
         statusTimer = setTimeout(() => {
           statusEl.classList.remove('is-shown');
           statusEl.textContent = '';
-        }, 3200);
+        }, 5500);
       }
 
       function savePaintState() {
@@ -3514,68 +3514,84 @@
       canvas?.addEventListener('pointerup', endStroke);
       canvas?.addEventListener('pointercancel', endStroke);
 
-      sendTgBtn?.addEventListener('click', async () => {
-        let copied = false;
-        let clipboardPromise = null;
+      function dataUrlToBlobAndFile(dataUrl, filename) {
+        const parts = dataUrl.split(',');
+        const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/png';
+        const bin = atob(parts[1]);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blob = new Blob([bytes], { type: mime });
+        const file = new File([blob], filename, { type: mime });
+        return { blob, file };
+      }
 
-        if (navigator.clipboard?.write && typeof window.ClipboardItem === 'function') {
+      sendTgBtn?.addEventListener('click', async () => {
+        if (!canvas) return;
+        const dataUrl = canvas.toDataURL('image/png');
+        const { blob, file } = dataUrlToBlobAndFile(dataUrl, 'makmafya-art.png');
+        const shareText = p.tgShareText || 'смотри че нарисовала 🎨';
+
+        markDayOpened(day.id);
+        if (previewImg && previewEl) {
+          previewImg.src = dataUrl;
+          previewEl.hidden = false;
+        }
+
+        // 1. Телефон / браузер с поддержкой Web Share файлов: сразу отправляем PNG + текст (без ссылки!)
+        if (navigator.share && navigator.canShare?.({ files: [file] })) {
           try {
-            clipboardPromise = navigator.clipboard.write([
-              new ClipboardItem({ 'image/png': canvasToBlob() })
-            ]);
-          } catch (_) {
-            clipboardPromise = null;
+            await navigator.share({
+              files: [file],
+              text: shareText
+            });
+            haptic('success');
+            showStatus('Рисунок отправлен!');
+            return;
+          } catch (err) {
+            if (err?.name === 'AbortError') {
+              showStatus('Можно нажать ещё раз или скопировать картинку ниже');
+              return;
+            }
           }
         }
 
-        markDayOpened(day.id);
-        updatePreviewImage();
-
-        if (clipboardPromise) {
+        // 2. ПК / WebView без Web Share файлов: копируем PNG в буфер обмена (без ссылки на бота)
+        let copied = false;
+        if (navigator.clipboard?.write && typeof window.ClipboardItem === 'function') {
           try {
-            await clipboardPromise;
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
             copied = true;
           } catch (_) {
             try {
-              const blob = await canvasToBlob();
-              await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+              await navigator.clipboard.write([
+                new ClipboardItem({ 'image/png': Promise.resolve(blob) })
+              ]);
               copied = true;
             } catch (_) {}
           }
         }
 
-        const shareUrl = p.tgShareUrl || 'https://t.me/MaKMAFEKbot';
-        const shareText = p.tgShareText || 'смотри че нарисовала 🎨';
-        const shareLink = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
-
         if (copied) {
           haptic('success');
-          showStatus('Картинка скопирована! Выбери чат в ТГ и нажми «Вставить»');
-          if (tg?.openTelegramLink) {
-            setTimeout(() => tg.openTelegramLink(shareLink), 220);
-          } else {
-            window.open(shareLink, '_blank', 'noopener');
-          }
+          showStatus('Картинка скопирована! Открой любой чат в ТГ и нажми Ctrl+V (или «Вставить»)');
+          previewEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           return;
         }
 
+        // 3. Фоллбэк: скачиваем файл и показываем превью
         try {
-          const blob = await canvasToBlob();
-          const file = new File([blob], 'makmafya-art.png', { type: 'image/png' });
-          if (navigator.share && navigator.canShare?.({ files: [file] })) {
-            try {
-              await navigator.share({ files: [file], title: 'Мой рисунок' });
-              haptic('success');
-              showStatus('Отправлено!');
-              return;
-            } catch (err) {
-              if (err?.name === 'AbortError') return;
-            }
-          }
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'makmafya-art.png';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
         } catch (_) {}
 
         haptic('light');
-        showStatus('Зажми картинку ниже → «Скопировать» и вставь в любой чат ТГ');
+        showStatus('Картинка сохранена! Отправь файл в любой чат ТГ (или зажми превью ниже)');
         previewEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       });
 
@@ -3676,7 +3692,7 @@
         ctx.fillStyle = '#f2f2f4';
         ctx.font = '700 28px Inter, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(CONFIG.hero.title || 'Макмафин епте погружаемся', W / 2, pillY + pillH / 2 + 1, pillW - 36);
+        ctx.fillText(CONFIG.hero.completedTitle || CONFIG.hero.title || 'Макмафин епте погружаемся', W / 2, pillY + pillH / 2 + 1, pillW - 36);
 
         ctx.fillStyle = '#a1a1aa';
         ctx.font = '400 18px Inter, sans-serif';
@@ -3893,7 +3909,7 @@
             }
             <button type="button" id="finale-copy-again-btn" class="btn-primary btn-secondary">Скопировать / скачать скрин</button>
           </div>
-          <p class="proof-hint">Если файл не прикрепился сам — зажми скрин выше пальцем (или ПКМ на компе) → «Скопировать / Сохранить» и отправь в чат.</p>
+          <p class="proof-hint">На ПК: в открывшемся чате @KERRRIGAN просто нажми Ctrl+V (или прикрепи скачанный файл) — скрин добавится прямо к тексту.</p>
         </div>
         <div style="margin-top:10px">
           <button type="button" id="finale-close-btn" class="btn-primary btn-secondary">Вернуться к доске</button>
@@ -3924,7 +3940,9 @@
 
       proofBtn?.addEventListener('click', async () => {
         revealMergedBoardBehind();
-        await ensureProofReady();
+        if (!proofFile) {
+          await ensureProofReady();
+        }
         if (!alive) return;
 
         if (proofImgEl && proofDataUrl) proofImgEl.src = proofDataUrl;
@@ -3943,7 +3961,6 @@
           try {
             await navigator.share({
               files: [proofFile],
-              title: 'Пруф · Адвент Макмафи',
               text: p.tgShareText || ''
             });
             showProofStatus('Отлично! Если выбрала Telegram — пруф уже улетел.');
@@ -3958,10 +3975,10 @@
 
         const copied = await copyProofToClipboard();
         if (copied) {
-          showProofStatus('Скрин готов и скопирован! Жми «Открыть чат @KERRRIGAN» и вставь (Ctrl+V)');
+          showProofStatus('Скрин скопирован! Жми «Открыть чат @KERRRIGAN» и нажми Ctrl+V — фотка прикрепится к тексту');
         } else {
           triggerDownload();
-          showProofStatus('Скрин сохранён! Отправь его @KERRRIGAN в Telegram (или зажми картинку выше)');
+          showProofStatus('Скрин скачан (makmafya-proof-2027.png)! Открой чат @KERRRIGAN и прикрепи файл к тексту');
         }
       });
 
@@ -3980,6 +3997,9 @@
       });
 
       tgLinkEl?.addEventListener('click', (e) => {
+        if (proofBlob) {
+          copyProofToClipboard().catch(() => {});
+        }
         if (tgDirectUrl && window.Telegram?.WebApp?.openTelegramLink) {
           e.preventDefault();
           window.Telegram.WebApp.openTelegramLink(tgDirectUrl);
