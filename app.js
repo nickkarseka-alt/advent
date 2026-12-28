@@ -3273,7 +3273,7 @@
           <canvas id="paint-canvas" class="paint-canvas" width="720" height="720" aria-label="Холст для рисования"></canvas>
         </div>
         <div class="paint-actions">
-          <button type="button" id="paint-send-tg-btn" class="btn-primary">${p.actionBtn || 'Скопировать и отправить в ТГ'}</button>
+          <button type="button" id="paint-send-tg-btn" class="btn-primary">${p.actionBtn || 'Скачать картинку'}</button>
         </div>
         <div id="paint-status" class="paint-status" role="status" aria-live="polite"></div>
         <div id="paint-preview" class="paint-preview" hidden>
@@ -3598,7 +3598,9 @@
         if (!canvas) return;
         const dataUrl = canvas.toDataURL('image/png');
         const { blob, file } = dataUrlToBlobAndFile(dataUrl, 'makmafya-art.png');
-        const shareText = p.tgShareText || 'смотри че нарисовала 🎨';
+        const isIOS =
+          /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
         markDayOpened(day.id);
         if (previewImg && previewEl) {
@@ -3606,61 +3608,39 @@
           previewEl.hidden = false;
         }
 
-        // 1. Телефон / браузер с поддержкой Web Share файлов: сразу отправляем PNG + текст (без ссылки!)
-        if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        // На iOS WKWebView игнорирует <a download> для blob:, поэтому открываем нативное меню «Сохранить изображение»
+        if (isIOS && navigator.share && navigator.canShare?.({ files: [file] })) {
           try {
-            await navigator.share({
-              files: [file],
-              text: shareText
-            });
+            await navigator.share({ files: [file] });
             haptic('success');
-            showStatus('Рисунок отправлен!');
+            showStatus('Готово! Выбери «Сохранить изображение», чтобы добавить в галерею');
             return;
           } catch (err) {
             if (err?.name === 'AbortError') {
-              showStatus('Можно нажать ещё раз или скопировать картинку ниже');
+              showStatus('Можно зажать картинку ниже → «Сохранить в Фото»');
+              previewEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
               return;
             }
           }
         }
 
-        // 2. ПК / WebView без Web Share файлов: копируем PNG в буфер обмена (без ссылки на бота)
-        let copied = false;
-        if (navigator.clipboard?.write && typeof window.ClipboardItem === 'function') {
-          try {
-            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-            copied = true;
-          } catch (_) {
-            try {
-              await navigator.clipboard.write([
-                new ClipboardItem({ 'image/png': Promise.resolve(blob) })
-              ]);
-              copied = true;
-            } catch (_) {}
-          }
-        }
-
-        if (copied) {
-          haptic('success');
-          showStatus('Картинка скопирована! Открой любой чат в ТГ и нажми Ctrl+V (или «Вставить»)');
-          previewEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          return;
-        }
-
-        // 3. Фоллбэк: скачиваем файл и показываем превью
+        // На ПК (Telegram Desktop / браузер) и Android — прямое скачивание PNG
         try {
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
           a.download = 'makmafya-art.png';
+          a.style.display = 'none';
           document.body.appendChild(a);
           a.click();
           a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 4000);
-        } catch (_) {}
-
-        haptic('light');
-        showStatus('Картинка сохранена! Отправь файл в любой чат ТГ (или зажми превью ниже)');
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+          haptic('success');
+          showStatus('Картинка скачана (makmafya-art.png)!');
+        } catch (_) {
+          haptic('light');
+          showStatus('Зажми картинку ниже → «Сохранить в Фото» / «Сохранить картинку»');
+        }
         previewEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       });
 
@@ -3682,12 +3662,6 @@
       let proofBuildPromise = null;
       let statusTimer = null;
       let lastMessage = '';
-
-      const tgDirectUrl = p.tgUrl
-        ? p.tgShareText
-          ? `${p.tgUrl}?text=${encodeURIComponent(p.tgShareText)}`
-          : p.tgUrl
-        : '';
 
       function traceRoundedRect(ctx, x, y, w, h, r) {
         ctx.beginPath();
@@ -3924,28 +3898,31 @@
         const a = document.createElement('a');
         a.href = url;
         a.download = 'makmafya-proof-2027.png';
+        a.style.display = 'none';
         document.body.appendChild(a);
         a.click();
         a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
       }
 
-      async function copyProofToClipboard() {
-        if (!proofBlob) return false;
-        if (!navigator.clipboard?.write || typeof window.ClipboardItem !== 'function') {
-          return false;
-        }
-        try {
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': Promise.resolve(proofBlob) })]);
-          return true;
-        } catch (_) {
+      async function saveProofImage() {
+        const isIOS =
+          /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (isIOS && navigator.share && proofFile && navigator.canShare?.({ files: [proofFile] })) {
           try {
-            await navigator.clipboard.write([new ClipboardItem({ 'image/png': proofBlob })]);
-            return true;
-          } catch (_) {
-            return false;
+            await navigator.share({ files: [proofFile] });
+            showProofStatus('Готово! Выбери «Сохранить изображение» для сохранения в галерею');
+            return;
+          } catch (err) {
+            if (err?.name === 'AbortError') {
+              showProofStatus('Скрин готов! Жми «Скачать картинку» или зажми фото выше → «Сохранить в Фото»');
+              return;
+            }
           }
         }
+        triggerDownload();
+        showProofStatus('Картинка скачана (makmafya-proof-2027.png)!');
       }
 
       container.innerHTML = `
@@ -3959,7 +3936,7 @@
           ${p.ticketCode ? `<div class="coupon-card__code">${p.ticketCode}</div>` : ''}
         </div>
         <div style="margin-top:12px">
-          <button type="button" id="finale-proof-btn" class="btn-primary">${p.proofBtnLabel || 'Сделать скрин и отправить пруф'}</button>
+          <button type="button" id="finale-proof-btn" class="btn-primary">${p.proofBtnLabel || 'Сделать скрин'}</button>
         </div>
         <div id="finale-proof-box" class="proof-box" hidden>
           <div class="proof-box__head">
@@ -3971,14 +3948,9 @@
           </div>
           <div id="finale-proof-status" class="proof-status" role="status" aria-live="polite"></div>
           <div class="proof-actions">
-            ${
-              tgDirectUrl
-                ? `<a id="finale-tg-link" href="${tgDirectUrl}" target="_blank" rel="noopener" class="btn-primary tg-link-btn">${p.tgBtnLabel || 'Открыть чат @KERRRIGAN ↗'}</a>`
-                : ''
-            }
-            <button type="button" id="finale-copy-again-btn" class="btn-primary btn-secondary">Скопировать / скачать скрин</button>
+            <button type="button" id="finale-download-btn" class="btn-primary">${p.downloadBtnLabel || 'Скачать картинку'}</button>
           </div>
-          <p class="proof-hint">На ПК: в открывшемся чате @KERRRIGAN просто нажми Ctrl+V (или прикрепи скачанный файл) — скрин добавится прямо к тексту.</p>
+          <p class="proof-hint">Если не сохранилось само — зажми скрин выше пальцем → «Сохранить в Фото» (или ПКМ на компе → «Сохранить картинку»).</p>
         </div>
         <div style="margin-top:10px">
           <button type="button" id="finale-close-btn" class="btn-primary btn-secondary">Вернуться к доске</button>
@@ -3990,10 +3962,9 @@
       const proofImgEl = container.querySelector('#finale-proof-img');
       const shutterEl = container.querySelector('#finale-proof-shutter');
       const statusEl = container.querySelector('#finale-proof-status');
-      const copyAgainBtn = container.querySelector('#finale-copy-again-btn');
-      const tgLinkEl = container.querySelector('#finale-tg-link');
+      const downloadBtn = container.querySelector('#finale-download-btn');
 
-      // Заранее готовим PNG, чтобы при нажатии сохранить user gesture для Share/Clipboard
+      // Заранее готовим PNG, чтобы при нажатии сохранить user gesture для сохранения на iOS
       ensureProofReady().catch(() => {});
 
       function revealMergedBoardBehind() {
@@ -4025,54 +3996,16 @@
           shutterEl.classList.add('is-flashing');
         }
         haptic('success');
-
-        if (navigator.share && proofFile && navigator.canShare?.({ files: [proofFile] })) {
-          try {
-            await navigator.share({
-              files: [proofFile],
-              text: p.tgShareText || ''
-            });
-            showProofStatus('Отлично! Если выбрала Telegram — пруф уже улетел.');
-            return;
-          } catch (err) {
-            if (err?.name === 'AbortError') {
-              showProofStatus('Скрин готов! Жми «Открыть чат @KERRRIGAN» или «Скопировать / скачать».');
-              return;
-            }
-          }
-        }
-
-        const copied = await copyProofToClipboard();
-        if (copied) {
-          showProofStatus('Скрин скопирован! Жми «Открыть чат @KERRRIGAN» и нажми Ctrl+V — фотка прикрепится к тексту');
-        } else {
-          triggerDownload();
-          showProofStatus('Скрин скачан (makmafya-proof-2027.png)! Открой чат @KERRRIGAN и прикрепи файл к тексту');
-        }
+        await saveProofImage();
       });
 
-      copyAgainBtn?.addEventListener('click', async () => {
-        await ensureProofReady();
+      downloadBtn?.addEventListener('click', async () => {
+        if (!proofFile) {
+          await ensureProofReady();
+        }
         if (!alive) return;
-        const copied = await copyProofToClipboard();
-        if (copied) {
-          haptic('success');
-          showProofStatus('Скрин скопирован! Вставь его в чат @KERRRIGAN');
-        } else {
-          triggerDownload();
-          haptic('success');
-          showProofStatus('Скрин скачан! Можно отправить файл в Telegram');
-        }
-      });
-
-      tgLinkEl?.addEventListener('click', (e) => {
-        if (proofBlob) {
-          copyProofToClipboard().catch(() => {});
-        }
-        if (tgDirectUrl && window.Telegram?.WebApp?.openTelegramLink) {
-          e.preventDefault();
-          window.Telegram.WebApp.openTelegramLink(tgDirectUrl);
-        }
+        haptic('light');
+        await saveProofImage();
       });
 
       container.querySelector('#finale-close-btn')?.addEventListener('click', () => {
