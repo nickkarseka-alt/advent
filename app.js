@@ -3162,6 +3162,22 @@
             resultEl.appendChild(badgeEl);
             resultEl.appendChild(textEl);
 
+            if (landed.imageSrc) {
+              const frame = document.createElement('div');
+              frame.className = 'cinema-frame';
+              frame.style.marginTop = '10px';
+              frame.style.marginBottom = '0';
+              const img = document.createElement('img');
+              img.src = encodeURI(landed.imageSrc);
+              img.alt = landed.label || 'Прикольный прикол';
+              img.style.cssText = 'display:block;width:100%;height:auto;';
+              img.addEventListener('load', () => {
+                resultEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              });
+              frame.appendChild(img);
+              resultEl.appendChild(frame);
+            }
+
             if (landed.videoSrc) {
               const frame = document.createElement('div');
               frame.className = 'video-frame';
