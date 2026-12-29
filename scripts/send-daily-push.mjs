@@ -7,15 +7,20 @@
  *   TELEGRAM_CHAT_ID   — chat_id Маши (узнать можно через @userinfobot или getUpdates после /start)
  */
 
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 const CHAT_ID = process.env.TELEGRAM_CHAT_ID || '';
 const MINI_APP_URL = process.env.MINI_APP_URL || 'https://nickkarseka-alt.github.io/advent/';
 const TEST_DATE = (process.env.TEST_DATE || '').trim();
+const SENT_FLAG_FILE = (process.env.SENT_FLAG_FILE || '').trim();
 
 if (!TOKEN || !CHAT_ID) {
-  console.log(
-    '[daily-push] Секреты TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID не заданы — отправка пропущена.'
-  );
+  const msg =
+    '[daily-push] Секреты TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID не заданы — отправка пропущена.';
+  console.log(`::warning::${msg}`);
+  console.log(msg);
   console.log(
     '[daily-push] Добавь их в GitHub -> Settings -> Secrets and variables -> Actions.'
   );
@@ -69,16 +74,32 @@ if (!text) {
 }
 
 async function sendMessage(replyMarkup) {
-  const res = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: CHAT_ID,
-      text,
-      reply_markup: replyMarkup
-    })
-  });
-  return res.json();
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: CHAT_ID,
+          text,
+          reply_markup: replyMarkup
+        })
+      });
+      const json = await res.json();
+      if (json?.ok || json?.error_code === 400 || json?.error_code === 403) {
+        return json;
+      }
+      lastErr = new Error(json?.description || `HTTP ${res.status}`);
+    } catch (err) {
+      lastErr = err;
+    }
+    if (attempt < 3) {
+      console.warn(`[daily-push] Попытка ${attempt} не удалась (${lastErr?.message}), повторяем...`);
+      await new Promise((r) => setTimeout(r, attempt * 2000));
+    }
+  }
+  throw lastErr || new Error('Failed to reach Telegram API');
 }
 
 let data = await sendMessage({
@@ -96,6 +117,11 @@ if (!data?.ok) {
 if (!data?.ok) {
   console.error('[daily-push] Ошибка Telegram API:', data);
   process.exit(1);
+}
+
+if (SENT_FLAG_FILE) {
+  mkdirSync(dirname(SENT_FLAG_FILE), { recursive: true });
+  writeFileSync(SENT_FLAG_FILE, `${targetDate}\n`, 'utf8');
 }
 
 console.log(`[daily-push] Успешно отправлено для даты ${targetDate}.`);
