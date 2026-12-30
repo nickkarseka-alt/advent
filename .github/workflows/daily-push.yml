@@ -1,16 +1,12 @@
 name: Daily Advent Push
 
 on:
-  schedule:
-    # Основной слот в 10:03 МСК (07:03 UTC) и страховка в 10:23 МСК (07:23 UTC) —
-    # сдвинуто с ровного часа :00, чтобы GitHub Actions не пропускал запуск в пик нагрузки.
-    - cron: '3 7 29-31 12 *'
-    - cron: '23 7 29-31 12 *'
-    - cron: '3 7 2-7 1 *'
-    - cron: '23 7 2-7 1 *'
-    # Новогоднее уведомление: 00:01 МСК 1 января (21:01 UTC 31 декабря) + страховка в 00:11 МСК.
-    - cron: '1 21 31 12 *'
-    - cron: '11 21 31 12 *'
+  # Автозапуск теперь полностью идёт через cron-job.org (POST workflow_dispatch),
+  # чтобы уведомления приходили точно по времени без пропусков GitHub cron и без дублей:
+  #   - 30 дек 16:00 МСК
+  #   - 31 дек 10:00 МСК
+  #   - 1 янв  00:01 МСК
+  #   - 2–7 янв 10:00 МСК
   workflow_dispatch:
     inputs:
       test_date:
@@ -37,43 +33,10 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Resolve Moscow date
-        id: meta
-        run: |
-          if [ -n "$TEST_DATE" ]; then
-            echo "date=$TEST_DATE" >> "$GITHUB_OUTPUT"
-          else
-            echo "date=$(TZ=Europe/Moscow date +%F)" >> "$GITHUB_OUTPUT"
-          fi
-        env:
-          TEST_DATE: ${{ inputs.test_date }}
-
-      - name: Check if already sent today
-        id: sent-cache
-        if: github.event_name == 'schedule'
-        uses: actions/cache/restore@v4
-        with:
-          path: .push-sent
-          key: daily-push-sent-${{ steps.meta.outputs.date }}
-
-      - name: Skip duplicate scheduled send
-        if: github.event_name == 'schedule' && steps.sent-cache.outputs.cache-hit == 'true'
-        run: echo "[daily-push] Уже отправлено за ${{ steps.meta.outputs.date }} — пропускаем страховочный запуск."
-
       - name: Send daily notification
-        id: send
-        if: github.event_name != 'schedule' || steps.sent-cache.outputs.cache-hit != 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MINI_APP_URL: 'https://nickkarseka-alt.github.io/advent/'
           TEST_DATE: ${{ inputs.test_date }}
-          SENT_FLAG_FILE: .push-sent/sent.txt
         run: node scripts/send-daily-push.mjs
-
-      - name: Remember successful send
-        if: github.event_name == 'schedule' && steps.sent-cache.outputs.cache-hit != 'true' && hashFiles('.push-sent/sent.txt') != ''
-        uses: actions/cache/save@v4
-        with:
-          path: .push-sent
-          key: daily-push-sent-${{ steps.meta.outputs.date }}
